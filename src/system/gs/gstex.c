@@ -32,7 +32,16 @@ unsigned int GS_TexAllocs;
 static
 #endif
 unsigned int GS_NumTextures;
+#ifdef PORT
+/* GS_TexInit/GS_TexReInit write TexStages[4]: in the DOL that is the bss
+ * padding after the array (0x80214B70; next object at 0x80214B80). Here it
+ * was the next variable the compiler placed there (GS_TexWrapMode_s[0] in
+ * the -O2 build: left 0 = clamp instead of 1; GS_NumTextures with LTO). One
+ * more slot keeps the write where the original's went. */
+s32 TexStages[5];
+#else
 s32 TexStages[4];
+#endif
 s32 iss3cmp;
 #ifndef PORT
 static
