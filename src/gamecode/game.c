@@ -389,7 +389,11 @@ extern char* tYES[6];
 extern char* tDONE[6];
 extern char* tCANCEL[6];
 extern char* tGAMEOVER[6];
+#ifdef PORT
+extern char NameInputTable[7][4]; /* DWARF: char[7][4], 0x1C bytes */
+#else
 extern char* NameInputTable[53];
+#endif
 extern char edit_txt[64];
 extern s32 LANGUAGEOPTION;
 extern s32 InvincibilityCHEAT;
@@ -484,8 +488,15 @@ extern struct nugspline_s *death_pPLAT;
 extern f32 death_time;
 extern s32 DemoLevel[4];
 extern s32 DESTRUCTIBLECRATECOUNT;
-static f32 MENUDY;
+#ifndef PORT
+static
+#endif
+f32 MENUDY;
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern f32 dme_sx;
+#else
 static f32 dme_sx;
+#endif
 extern f32 dme_sy;
 extern f32 dme_symul;
 extern f32 dme_yadj;
@@ -1723,8 +1734,13 @@ void UpdateWumpa(void) {
     for (i = 0; i < 8; i++, info++) {
         info->angle -= info->spin;
         info->dy = NuTrigTable[a[0]] * 0.05f;
+#ifdef PORT /* via s32 like the PPC (fctiwz): ARM saturates negative floats to 0 for unsigned */
+        xrot = (s32)(NuTrigTable[a[1]] * 2048.0f);
+        zrot = (s32)(NuTrigTable[a[2]] * 2048.0f);
+#else
         xrot = NuTrigTable[a[1]] * 2048.0f;
         zrot = NuTrigTable[a[2]] * 2048.0f;
+#endif
         info->m = numtx_identity;
         s.x = s.y = s.z = info->scale;
         NuMtxSetScale(&info->m,&s);
@@ -2111,7 +2127,7 @@ s32 Draw3DCharacter(struct nuvec_s *pos,u16 xrot,u16 yrot,u16 zrot,float scale,s
 //NGC MATCH
 void NewMask(struct mask_s *mask,struct nuvec_s *pos) {
   
-  if ((CRemap[3] != -1) && ((LBIT & 0x3e00000) == 0)) {
+  if ((CRemap[3] != -1) && ((PORT_W64(LBIT) & 0x3e00000) == 0)) {
     if (mask->active < 2) {
       if (mask->active == 0) {
         if (pos != NULL) {
@@ -2457,7 +2473,7 @@ void UpdateMask(struct mask_s *mask, struct obj_s *obj) {
                     player->spin_frames - player->OnFootMoveInfo->SPINRESETFRAMES) {
                 i = 0;
             } else {
-                i = (LBIT & 0x400000040) ? 0 : 3;
+                i = (PORT_W64(LBIT) & 0x400000040) ? 0 : 3;
                 if (mask->active > 2 && player->spin != 0 &&
                     (player->spin_frame == 0 ||
                      player->spin_frame <
@@ -4854,7 +4870,7 @@ void InitVehicleToggles(void) {
       tog->yrot = TempRPos.angle;
       tog->zrot = 0;
       tog->xrot = 0;
-      if ((tog->type != 0) || ((LBIT & 0x10080010) == 0)) {
+      if ((tog->type != 0) || ((PORT_W64(LBIT) & 0x10080010) == 0)) {
         y = NewShadowMask(&tog->pos,0.0f,-1);
         if (y != 2000000.0f) {
           tog->pos.y = y;
@@ -4903,7 +4919,7 @@ void ResetVehicleControl(s32 iRAIL,s32 iALONG,f32 fALONG) {
         if (found == 0) {
           if (tog->type == 1) {
             VEHICLECONTROL = 1;
-          } else if (LBIT & 0x400000040ULL) {
+          } else if (PORT_W64(LBIT) & 0x400000040ULL) {
             VEHICLECONTROL = 2;
           } else {
             VEHICLECONTROL = 0;
@@ -4935,7 +4951,7 @@ void ResetVehicleControl(s32 iRAIL,s32 iALONG,f32 fALONG) {
         } else {
           if (found == 0) {
             if (tog->type == 1) {
-              if (LBIT & 0x400000040ULL) {
+              if (PORT_W64(LBIT) & 0x400000040ULL) {
                 VEHICLECONTROL = 2;
               } else {
                 VEHICLECONTROL = 0;
@@ -5085,7 +5101,7 @@ void ToggleVehicle(struct creature_s *c) {
             vtog_oldpos = c->obj.pos;
             if (vt->type == 0) {
                 VEHICLECONTROL = 1;
-            } else if ((LBIT & 0x400000040ULL) != 0) {
+            } else if ((PORT_W64(LBIT) & 0x400000040ULL) != 0) {
                 VEHICLECONTROL = 2;
             } else {
                 VEHICLECONTROL = 0;
@@ -5162,6 +5178,7 @@ void ToggleVehicle(struct creature_s *c) {
     }
 }
 
+#ifndef PORT /* duplicate of the DOL-backed definition in another unit */
 void GetLocatorMtx(struct CharacterModel *Model,struct numtx_s *LocMtx,f32 YAngOff3)
 {
   /*
@@ -5187,6 +5204,7 @@ struct NUPOINTOFINTEREST_s *ptr;
   return;
 */
 }
+#endif
 
 //NGC MATCH
 void DefaultGame(void) {
@@ -6374,7 +6392,7 @@ void CheckFinish(struct obj_s* obj) {
                 Game.hub[Hub].flags = Game.hub[Hub].flags | 2;
             }
         }
-        if ((LBIT & 0x3e00000) != 0) {
+        if ((PORT_W64(LBIT) & 0x3e00000) != 0) {
             Game.level[Level].flags |= 0x800;
         } else {
             if (TimeTrial != 0) {
@@ -6430,7 +6448,7 @@ void CheckFinish(struct obj_s* obj) {
         return;
     }
     if (obj->finished == 1) {
-        if (((LBIT & 0x3e00000) != 0) && ((new_lev_flags & 0x800) != 0)) {
+        if (((PORT_W64(LBIT) & 0x3e00000) != 0) && ((new_lev_flags & 0x800) != 0)) {
             new_lev_flags = new_lev_flags ^ 0x800;
             Game.level[Level].flags = Game.level[Level].flags | 0x800;
         }
@@ -6783,7 +6801,7 @@ void InitLevel(void) {
                         }
             break;
         }
-  if ((LBIT & 0x3e00000) != 0) {
+  if ((PORT_W64(LBIT) & 0x3e00000) != 0) {
     Mask.active = 0;
   }
   ai_lookpos = v000;
@@ -6821,7 +6839,7 @@ void InitLevel(void) {
   plr_invisibility_time = 5.0f;
   in_finish_range = 0;
   LivesLost = 0;
-  if ((LBIT & 0x3e00000) != 0) {
+  if ((PORT_W64(LBIT) & 0x3e00000) != 0) {
     Mask.active = 0;
   }
   ResetAkuAkuAdvice();
@@ -7068,6 +7086,13 @@ void NewMenu(struct cursor_s* cur, s32 menu, s32 y, s32 level) {
     s32 old_menu;
     s32 lock;
 
+#ifdef PORT
+    /* Crash Blast is a GBA game sent over the link cable: there is no GBA on
+     * the Vita (the download screens crashed), so the entry does nothing. */
+    if (menu == MENU_CRASH_BLAST_MENU) {
+        return;
+    }
+#endif
     old_menu = cur->menu;
     cur->wait = 0;
     lock = 0;
@@ -7193,6 +7218,10 @@ void GetMenuInfo(struct cursor_s* cur) {
             if (LANGUAGEOPTION != 0) {
                 cur->y_max = 3;
             }
+#ifdef PORT
+            /* screen mode, frame lock and fps counter before DONE (port/src/game/port_hooks.c) */
+            cur->y_max += 3;
+#endif
             return;
         case 7:
             cur->y_max = 2;
@@ -7356,10 +7385,17 @@ extern struct ldata_s *LDATA;
 extern char* LanguageName[6];
 extern s32 Level;
 extern char* LevelName[44][6];
-static float MENUDY;
+#ifndef PORT
+static
+#endif
+float MENUDY;
 extern float PANELMENUX;
 extern s32 TimeTrial;
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern float dme_sx;
+#else
 static float dme_sx;
+#endif
 extern s32 highallocaddr;
 extern s32 pause_dir;
 extern union variptr_u superbuffer_base;
@@ -8349,10 +8385,36 @@ s32 PlayerObjectAnimCollision(struct obj_s *obj,struct nuspecial_s *special,floa
   return 0;
 }
 
+#ifdef PORT
+/* Falling off a ledge with no terrain below (jungle_r's bonus round has no
+ * floor under most of its platforms) never reached a deadly surface: the
+ * player fell forever (and, in a bonus round, the round never ended). Kill a
+ * player who is airborne over no terrain well below the last ground touched,
+ * as a deadly floor would (die 5, the pit death). */
+static void port_fall_failsafe(struct creature_s *plr) {
+    s32 KillPlayer(struct obj_s *player_obj, s32 die);
+    static f32 ground_y;
+    static s32 ground_level = -1;
+    struct obj_s *o = &plr->obj;
+    if (ground_level != Level || o->dead != 0 || o->ground != 0 || o->transporting != 0) {
+        ground_level = Level;
+        ground_y = o->pos.y;
+        return;
+    }
+    if (o->shadow == SAFEY && VEHICLECONTROL == 0 && o->finished == 0 && Bonus != 1 && Bonus != 3 &&
+        o->mom.y < 0.0f && o->pos.y < ground_y - 20.0f) {
+        KillPlayer(o, 5);
+    }
+}
+#endif
+
 //NGC MATCH
 void BonusTiming(struct creature_s *plr) {
     s32 dead;
 
+#ifdef PORT
+    port_fall_failsafe(plr);
+#endif
     dead = 0;
     if (Bonus == 2 && plr->obj.dead != 0) {
         dead = 1;
@@ -8639,7 +8701,7 @@ void InitSplineTable(void) {
   if (world_scene[0] != NULL) {
     for (i = 0; i < 0x49; i++) {
       SplTab[i].spl = NULL;
-      if (((SplTab[i].levbits >> Level) & 1) != 0) {
+      if (((PORT_W64(SplTab[i].levbits) >> Level) & 1) != 0) {
         SplTab[i].spl = NuSplineFind(world_scene[0],SplTab[i].name);
         if (SplTab[i].spl != NULL) {
           if ((SplTab[i].min > 0) && (SplTab[i].spl->len < SplTab[i].min)) {
@@ -8670,7 +8732,7 @@ void InitObjectTable(void) {
 
   for (i = 0; i < 0xc9; i++) {
     ObjTab[i].obj.special = NULL;
-    if ((((ObjTab[i].levbits >> Level) & 1) != 0) && (*ObjTab[i].scene != NULL)) {
+    if ((((PORT_W64(ObjTab[i].levbits) >> Level) & 1) != 0) && (*ObjTab[i].scene != NULL)) {
       if (NuSpecialFind(*ObjTab[i].scene,&ObjTab[i].obj,ObjTab[i].name) != 0) {
         (ObjTab[i].obj.special)->instance->flags.visible = ObjTab[i].visible;
         for (j = 0; j < 0x1a; j++) {
@@ -8890,12 +8952,20 @@ void PointAlongSpline(struct nugspline_s *spl,float ratio,struct nuvec_s *dst,u1
       if (((angle == NULL) & 1) == 0) {
         a = SplinePointAngle(spl,j);
         d = RotDiff(*angle,a);
+#ifdef PORT /* via s32 like the PPC: ARM saturates a negative float to 0 for u16 */
+        *angle += (u16)(s32)(f * d);
+#else
         *angle += (u16)(f * d);
+#endif
       }
       if (tilt != NULL) {
         a = SplinePointTilt(spl,j);
         d = RotDiff(*tilt,a);
+#ifdef PORT /* via s32 like the PPC: ARM saturates a negative float to 0 for u16 */
+        *tilt += (u16)(s32)(f * d);
+#else
         *tilt += (u16)(f * d);
+#endif
       }
     }
   }
@@ -8903,6 +8973,13 @@ void PointAlongSpline(struct nugspline_s *spl,float ratio,struct nuvec_s *dst,u1
 }
 
 //NGC MATCH
+#ifdef PORT
+/* does the level draw a sky (parallax objects) behind the world? (port_hooks.c) */
+int port_level_has_sky(void) {
+  return (ObjTab[9].obj.special != NULL) || (ObjTab[10].obj.special != NULL);
+}
+#endif
+
 void DrawParallax(void) {
   static struct numtx_s m_513;
   struct nuvec_s s;

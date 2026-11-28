@@ -6,7 +6,11 @@
 #include "../gamecode/creature.h"
 #include "../system.h"
 
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern s32 spectid;
+#else
 static s32 spectid;
+#endif
 extern s32 Level;
 
 void NuShaderSetGlassMix(float mix);

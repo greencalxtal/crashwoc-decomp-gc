@@ -245,9 +245,21 @@ void FileLoadSingleEffectType(struct debinftype *effect,s32 version,char list) {
   }
   effect->emitmag = EdFileReadFloat();
   EdFileRead(&effect->variable_emit,0xc);
+#ifdef PORT
+  port_swap32(&effect->variable_emit, (0xc) / 4);
+#endif
   EdFileRead(&effect->variable_emit_ranscale,0xc);
+#ifdef PORT
+  port_swap32(&effect->variable_emit_ranscale, (0xc) / 4);
+#endif
   EdFileRead(&effect->variable_start,0xc);
+#ifdef PORT
+  port_swap32(&effect->variable_start, (0xc) / 4);
+#endif
   EdFileRead(&effect->variable_start_ranscale,0xc);
+#ifdef PORT
+  port_swap32(&effect->variable_start_ranscale, (0xc) / 4);
+#endif
   effect->rsx = EdFileReadFloat();
   effect->rsy = EdFileReadFloat();
   effect->rsz = EdFileReadFloat();
@@ -272,28 +284,49 @@ void FileLoadSingleEffectType(struct debinftype *effect,s32 version,char list) {
   effect->jibyamp = EdFileReadFloat();
   for(i = 0; i < 8; i++) {
     EdFileRead(&effect->colslot[i],0x10);
+#ifdef PORT
+    port_swap32(&effect->colslot[i], (0x10) / 4);
+#endif
   }
   for(i = 0; i < 8; i++) {
     EdFileRead(&effect->alpslot[i],8);
+#ifdef PORT
+    port_swap32(&effect->alpslot[i], (8) / 4);
+#endif
   }
   effect->minsize = EdFileReadFloat();
   effect->maxsize = EdFileReadFloat();
   for(i = 0; i < 8; i++) {
     EdFileRead(&effect->wslot[i],8);
+#ifdef PORT
+    port_swap32(&effect->wslot[i], (8) / 4);
+#endif
   }
   for(i = 0; i < 8; i++) {
     EdFileRead(&effect->hslot[i],8);
+#ifdef PORT
+    port_swap32(&effect->hslot[i], (8) / 4);
+#endif
   }
   effect->minrot = EdFileReadFloat();
   effect->maxrot = EdFileReadFloat();
   for(i = 0; i < 8; i++) {
     EdFileRead(&effect->rotslot[i],8);
+#ifdef PORT
+    port_swap32(&effect->rotslot[i], (8) / 4);
+#endif
   }
   for(i = 0; i < 8; i++) {
     EdFileRead(&effect->jibxslot[i],8);
+#ifdef PORT
+    port_swap32(&effect->jibxslot[i], (8) / 4);
+#endif
   }
   for(i = 0; i < 8; i++) {
     EdFileRead(&effect->jibyslot[i],8);
+#ifdef PORT
+    port_swap32(&effect->jibyslot[i], (8) / 4);
+#endif
   }
   effect->u1 = EdFileReadFloat();
   effect->v1 = EdFileReadFloat();
@@ -302,6 +335,9 @@ void FileLoadSingleEffectType(struct debinftype *effect,s32 version,char list) {
   if (version > 2) {
         for(i = 0; i < 8; i++) {
           EdFileRead(&effect->sphereslot[i],8);
+#ifdef PORT
+          port_swap32(&effect->sphereslot[i], (8) / 4);
+#endif
         }
         effect->numspheres = EdFileReadChar();
   }
@@ -311,6 +347,16 @@ void FileLoadSingleEffectType(struct debinftype *effect,s32 version,char list) {
   for(i = 0; i < 4; i++) {
         if (version > 0xa) {
           EdFileRead(&effect->sounds[i],0xc);
+#ifdef PORT
+          port_swap32(&effect->sounds[i], (0xc) / 4);
+          /* the translated DebrisDoSounds reads delay with lhz at +2 (the low half
+           * of the big-endian int); on little-endian that is the high half (0),
+           * so the sound restarted every frame (stacked, noisy loops in
+           * a\earth_r). Keep the value in both halves: the halfword view at +2
+           * is right, and nothing reads the int at run time. */
+          effect->sounds[i].delay = (s32)(((u32)effect->sounds[i].delay & 0xFFFFu) << 16 |
+                                          ((u32)effect->sounds[i].delay & 0xFFFFu));
+#endif
         }
         else {
           effect->sounds[i].id = -1;
@@ -384,6 +430,9 @@ s32 edppLoadEffects(char* file, char list) {
 
             for (i = 0; i < maxptl; i++) {
                 EdFileRead(&edpp_ptls[i].pos, sizeof(struct nuvec_s));
+#ifdef PORT
+                port_swap32(&edpp_ptls[i].pos, (sizeof(struct nuvec_s)) / 4);
+#endif
                 edpp_ptls[i].type = EdFileReadInt();
                 edpp_ptls[i].handle = EdFileReadInt();
                 edpp_ptls[i].emitrotz = EdFileReadInt();
@@ -405,6 +454,9 @@ s32 edppLoadEffects(char* file, char list) {
             maxptl = numptls > 256 ? 256 : numptls;
             for (i = 0; i < maxptl; i++) {
                 EdFileRead(&edpp_ptls[i].pos, sizeof(struct nuvec_s));
+#ifdef PORT
+                port_swap32(&edpp_ptls[i].pos, (sizeof(struct nuvec_s)) / 4);
+#endif
                 if (version < 7) {
                     edpp_ptls[i].rotz = 0;
                     edpp_ptls[i].roty = 0;

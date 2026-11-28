@@ -2,6 +2,16 @@
 #include <stddef.h>
 #include <string.h>
 
+#ifdef PORT
+/* Forward declarations: on PowerPC the original implicit calls worked because
+ * int and float arguments travel in separate register files. */
+static s32 SafeFromCollisions(struct nuvec_s *Pos);
+s32 CollideGliderBullets(struct nuvec_s *Pos, float Radius, s32 Enemy, float DamageMul, s32 a4, s32 a5);
+s32 CollideWithBattleShips(struct nuvec_s *ObjPos, float Rad);
+struct nuvec_s *GetWeatherBossPos(void);
+struct CrateCube_s *HitCrateBalloons(struct nuvec_s *pos, float radius);
+#endif
+
 struct nuquat_s { float x, y, z, w; };
 
 /* ---- function declarations ---- */
@@ -132,15 +142,43 @@ struct objtab_s {
     u64 levbits;
 };
 
+#ifdef PORT /* full layout (16 bytes): GDeb[] is indexed here */
+struct gdeb_s {
+    s32 i;
+    char *name;
+    u64 levbits;
+};
+#else
 struct gdeb_s {
     s32 i;
 };
+#endif
 
+/* Some uses below index GDeb[] in 4-byte units of the stub struct (byte
+ * offset / 4); with the real 16-byte layout they are converted back to an
+ * element index (checked against the GDeb+0x... offsets in the asm). */
+#ifdef PORT
+#define GDEB_X4(x) ((x) / 4)
+#else
+#define GDEB_X4(x) (x)
+#endif
+
+#ifdef PORT /* layout from game.c / panel.c (8 bytes in the DOL) */
+struct plritem_s {
+    s16 count;
+    s16 draw;
+    s8 frame;
+    s8 wait;
+    u8 delay;
+    u8 item;
+};
+#else
 struct plritem_s {
     s32 draw;
     s32 count;
     s32 frame;
 };
+#endif
 
 typedef struct GLIDERSTRUCT GLIDERSTRUCT;
 struct GLIDERSTRUCT {
@@ -627,7 +665,11 @@ void ProcessEarthBossActions(struct ATLASSTRUCT *EarthBoss);
 /* ---- vehicle.c globals ---- */
 
 GLIDERBOMBSTRUCT GliderBombs[10];
+#ifdef PORT /* 0x7F8 bytes in the DOL (30 entries); InitGliderBombs clears all of them */
+GLIDERBOMBSTRUCT EnemyGliderBombs[30];
+#else
 GLIDERBOMBSTRUCT EnemyGliderBombs[0x1c];
+#endif
 struct ATLASSTRUCT EarthBoss;
 struct ATLASSTRUCT PlayerAtlas;
 SATELLITESTRUCT SatelliteList[9];
@@ -640,9 +682,27 @@ GUNBOATSTRUCT GunBoatList[4];
 BOSSSTRUCT WeatherBoss;
 ASTEROIDSTRUCT AsteroidList[100];
 s32 AsteroidDebug;
+#ifdef PORT
+/* The DOL reaches JeepRock relative to BoltList (BoltList+0x12F8 + index*0x3D4,
+ * rock atlas types start at 3): keep the GameCube distance between them
+ * (0x80352CF0 - 0x80350E7C), or the earth boss rocks get garbage types and
+ * never turn to fire/ice. */
+struct port_boltrock_s {
+    WBBOLT bolt[0x78];
+    char gap[0x1E74 - sizeof(WBBOLT) * 0x78];
+    struct JEEPROCK rock[6];
+};
+struct port_boltrock_s port_boltrock __attribute__((aligned(32), nocommon));
+__asm__(".globl BoltList\n.set BoltList, port_boltrock\n"
+        ".globl JeepRock\n.set JeepRock, port_boltrock + 0x1E74\n");
+extern WBBOLT BoltList[0x78];
+extern struct JEEPROCK JeepRock[6];
+LIGHTENINGHAIL HailList[0x1e];
+#else
 WBBOLT BoltList[0x78];
 LIGHTENINGHAIL HailList[0x1e];
 struct JEEPROCK JeepRock[6];
+#endif
 PLANESTRUCT PlayerPlane;
 TORNADOSTRUCT TornadoList[6];
 struct numtx_s WeatherBossCamMtx;
@@ -680,7 +740,11 @@ float RumbleCamTweenDest;
 float RumbleCamTweenInterest;
 float RumbleCamVal;
 struct nuvec_s RumbleCamPos;
+#ifdef PORT
+s16 RumbleCamY; /* a short in the game: the translated RumbleCam reads it as one */
+#else
 s32 RumbleCamY;
+#endif
 s32 ResetAtlasCamera;
 float AngleY_836;
 float AtlasWhackValue;
@@ -991,7 +1055,10 @@ s32 jonfirst = 0;
 struct VEHMASK VehicleMask[2];
 ZOFFASTRUCT EnemyZoffa[4];
 HOVASTRUCT HovaBlimp[6];
-static struct nuvec_s GliderAutoPosition;
+#ifndef PORT
+static
+#endif
+struct nuvec_s GliderAutoPosition;
 s32 WBIntroOn;
 float FireFlyIntroTween;
 s32 FlyingLevelExtro;
@@ -1008,18 +1075,32 @@ struct nuvec_s WeatherBossTargetPos;
 void VehicleSetup(void) { JeepInControl = 0; }
 
 // NGC MATCH
+#ifdef PORT
+/* the original passes Cre/Pad on in r3/r4 to both (the decomp calls them
+   without arguments, which only works on PowerPC) */
+void MovePlayerJeep(struct creature_s *Cre, struct nupad_s *Pad);
+void MoveGlider(struct creature_s *Cre, struct nupad_s *Pad);
+#endif
 void MoveVehicle(struct creature_s *Cre, struct nupad_s *Pad) {
   switch (Cre->obj.vehicle) {
   case 0x81:
   case 0x8B:
   case 0x36:
+#ifdef PORT
+    MoveGlider(Cre, Pad);
+#else
     MoveGlider();
+#endif
     return;
   case 0x53:
     MoveAtlas(Cre, Pad);
     return;
   case 0x63:
+#ifdef PORT
+    MovePlayerJeep(Cre, Pad);
+#else
     MovePlayerJeep();
+#endif
     return;
   }
 }
@@ -2866,7 +2947,10 @@ static ZOFFASTRUCT *FindFreeZoffa(void) {
 }
 
 // NGC MATCH
-static ZOFFASTRUCT *InitZoffa(ZOFFASTRUCT *Zoffa, ZOFFASTART *Start) {
+#ifndef PORT
+static
+#endif
+ZOFFASTRUCT *InitZoffa(ZOFFASTRUCT *Zoffa, ZOFFASTART *Start) {
   s32 Indx;
   s32 Id;
 
@@ -3469,9 +3553,17 @@ update_pos:
 
   Hova->Position.y = Hova->Velocity.y * (1.0f / 60.0f) + Hova->Position.y;
 
+  #ifdef PORT
+  CollideGliderBullets(&Hova->Position, HovaRad, 1, 1.0f / HovaY, 1, 1);
+#else
   CollideGliderBullets(&Hova->Position, HovaRad, 1.0f / HovaY, 1, 1, 1);
+#endif
 
+#ifdef PORT
+  if (CollideGliderBullets(&Hova->Position, HovaRad, 0, 1.0f / HovaY, 1, 0) != 0) {
+#else
   if (CollideGliderBullets(&Hova->Position, HovaRad, 1.0f / HovaY, 0, 1, 0) != 0) {
+#endif
     Hova->HitPoints--;
     if (Hova->HitPoints <= 0) {
       Hova->Explode = 1;
@@ -3540,9 +3632,9 @@ void DrawAllHovaBlimps(void) {
       if (jonemit == 0 && Paused == 0) {
         pos = TornadoList[i].Position;
         pos.y -= 20.0f;
-        AddVariableShotDebrisEffect(GDeb[0xb4].i, &pos, 1, 0, 0);
+        AddVariableShotDebrisEffect(GDeb[GDEB_X4(0xb4)].i, &pos, 1, 0, 0);
         pos.y -= 3.0f;
-        AddVariableShotDebrisEffect(GDeb[0xb8].i, &pos, 1, 0, 0);
+        AddVariableShotDebrisEffect(GDeb[GDEB_X4(0xb8)].i, &pos, 1, 0, 0);
       }
       pos = TornadoList[i].Position;
       dist = pos.z - player->obj.pos.z;
@@ -3552,10 +3644,10 @@ void DrawAllHovaBlimps(void) {
         torndist = dist;
       }
       if (jontorn[i * 2] == -1) {
-        AddDebrisEffect(&jontorn[i * 2], GDeb[0x1a8].i, pos.x, pos.y + jtemp1, pos.z);
+        AddDebrisEffect(&jontorn[i * 2], GDeb[GDEB_X4(0x1a8)].i, pos.x, pos.y + jtemp1, pos.z);
       }
       if (jontorn[i * 2 + 1] == -1) {
-        AddDebrisEffect(&jontorn[i * 2 + 1], GDeb[0x1ac].i, pos.x, pos.y + jtemp1, pos.z);
+        AddDebrisEffect(&jontorn[i * 2 + 1], GDeb[GDEB_X4(0x1ac)].i, pos.x, pos.y + jtemp1, pos.z);
       }
     } else {
       if (jontorn[i * 2] != -1) {
@@ -4353,7 +4445,7 @@ static void ProcessGliderBullets(void) {
     if (Level == 0x1a) {
         EffectId = -1;
     } else {
-        EffectId = GDeb[0xB0].i;
+        EffectId = GDeb[GDEB_X4(0xB0)].i;
     }
 
     for (loop = 0; loop <= 1; loop++) {
@@ -4667,7 +4759,11 @@ void GliderCam(struct cammtx_s *CamMtx) {
     NuVecRotateX(&Ideal, &Ideal, (s32)(f31 * f30));
 
     if (FlyingLevelExtro != 0) {
+#ifdef PORT /* args recovered from the DOL: 120.0, 0.3, 1/60 */
+      SeekAngLimHalfLife360f(&ExtroAngOff, ExtroTargAng, 120.0f, 0.3f, 0.016666668f);
+#else
       SeekAngLimHalfLife360f(&ExtroAngOff, ExtroTargAng, 0.01666667f, 60.0f);
+#endif
       dist = NuFabs(ExtroAngOff);
       NuVecScale(1.0f - dist / 90.0f, &TempCam, &Ideal);
       dist = NuFabs(ExtroAngOff);
@@ -5934,7 +6030,11 @@ void ProcessBigGun(BIGGUNSTRUCT *BigGun) {
     {
       float angFloat;
       angFloat = (float)(s32)(u16)angY;
+#ifdef PORT /* DOL passes a local angle with +/-FireAngDeviationY limits */
+      LimitAng360f(&angFloat, -BigGun->FireAngDeviationY, BigGun->FireAngDeviationY);
+#else
       LimitAng360f(&BigGun->FireAngMinX);
+#endif
       f28 = angFloat / f29;
     }
 
@@ -5948,7 +6048,14 @@ void ProcessBigGun(BIGGUNSTRUCT *BigGun) {
       s32 angXi;
       angXi = (s32)NuAtan2D(RotResult.y * -1.0f, RotResult.z * f31);
       angXi ^= 0x8000;
+#ifdef PORT /* TODO(vehicle): result use not recovered; DOL limits a local by FireAngMinX/MaxX */
+      {
+        float angXf = (float)(s32)(u16)angXi;
+        LimitAng360f(&angXf, BigGun->FireAngMinX, BigGun->FireAngMaxX);
+      }
+#else
       LimitAng360f(&BigGun->FireAngMaxX);
+#endif
     }
 
     {
@@ -7625,6 +7732,31 @@ s32 GetCurrentWeatherBossObjectives(void) {
 }
 
 // NGC MATCH
+#ifdef PORT
+/* Fire boss (level 22): the player waits beside the wall of fire while the
+ * boss is introduced (FireBossHoldPlayer). The wall's kill test passes only
+ * when the player is within 0.5 of its plane, and the start position is 0.54
+ * away; the player slid ~0.01 on the slope during the wait and died the
+ * moment the chase started. Keep x/z where the wait began. */
+extern s32 FireBossHoldPlayer;
+static void port_fireboss_hold(void) {
+  static s32 held;
+  static f32 hx, hz;
+  if ((player == NULL) || (FireBossHoldPlayer == 0) || (player->obj.dead != 0)) {
+    held = 0;
+    return;
+  }
+  if (held == 0) {
+    held = 1;
+    hx = player->obj.pos.x;
+    hz = player->obj.pos.z;
+  }
+  player->obj.pos.x = player->obj.oldpos.x = hx;
+  player->obj.pos.z = player->obj.oldpos.z = hz;
+  player->obj.mom.x = player->obj.mom.z = 0.0f;
+}
+#endif
+
 void ProcessVehicleLevel(struct nupad_s *Pad) {
   switch (Level) {
   case 13:
@@ -7649,6 +7781,9 @@ void ProcessVehicleLevel(struct nupad_s *Pad) {
     ProcessEarthBossLevel(Pad);
     break;
   case 22:
+#ifdef PORT
+    port_fireboss_hold();
+#endif
     ProcessFireBossLevel(Pad);
     break;
   }

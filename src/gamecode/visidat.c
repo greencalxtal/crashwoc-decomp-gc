@@ -116,6 +116,27 @@ struct visidata_s *visiLoadData(char *fname, struct nugscn_s *sc, union variptr_
 
     vd = 0;
     fdatabase.voidptr = NuFileLoad(fname);
+#ifdef PORT
+    if (fdatabase.voidptr != 0) {
+        /* .vis is big-endian: [ver][numbnd if ver<0] {splen, vec3[splen]}*numbnd
+         * numassoc, assoc[4 x s32]*numassoc, [u32 nnames, names...] */
+        s32 *q = fdatabase.s32;
+        s32 k, nb, na;
+        port_swap32(q, 1);
+        nb = *q++;
+        if (nb < 0) { port_swap32(q, 1); nb = *q++; }
+        for (k = 0; k < nb; k++) {
+            port_swap32(q, 1);
+            port_swap32(q + 1, *q * 3);
+            q += 1 + *q * 3;
+        }
+        port_swap32(q, 1);
+        na = *q++;
+        port_swap32(q, na * 4);
+        q += na * 4;
+        if (fdatabase.s32[0] < 0) port_swap32(q, 1);
+    }
+#endif
     if (fdatabase.voidptr != 0) {
         fdata.s32 = fdatabase.s32 + 1;
         vd = buff->voidptr;
@@ -219,11 +240,19 @@ struct visidata_s *visiLoadData(char *fname, struct nugscn_s *sc, union variptr_
                     continue;
                 }
                 if (spline_used == 0) {
+#ifdef PORT
+                    if ((vd->sc->splines[o].len + 1) * binfosize > tmpsize) {
+#else
                     if (vd->sc->splines[o].len * binfosize > tmpsize) {
+#endif
                         if (tmpdelta != 0) {
                             NuMemFree(tmpdelta);
                         }
+#ifdef PORT /* the loop below writes row [len] too (visend_ix is clamped to len, inclusive) */
+                        tmpsize = (vd->sc->splines[o].len + 1) * binfosize;
+#else
                         tmpsize = vd->sc->splines[o].len * binfosize + 1;
+#endif
                         tmpdelta = NuMemAlloc(tmpsize * 8);
                         if (tmpdelta == 0) {
                             NuErrorProlog("C:/source/crashwoc/code/gamecode/visidat.c", 0x10D)("unable to alloc %d bytes", tmpsize * 8);

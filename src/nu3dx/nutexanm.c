@@ -1,4 +1,7 @@
-static char labtab[64][21];
+#ifndef PORT
+static
+#endif
+char labtab[64][21];
 
 #include "nutxanm.h"
 #include "../nucore/nufpar.h"
@@ -32,12 +35,27 @@ static void pftaEnd(struct nufpar_s *fp);
 static void pftaScriptname(struct nufpar_s *fp);
 
 static int EvalVars(int cc, int a, int b);
-static int ParGetCC(struct nufpar_s *fp);
-static int LabTabFind(char *name);
-static int XDefLabTabFind(char *name);
-static void NuTexAnimXCall(int xdef_id, struct nutexanimenv_s *env);
+#ifndef PORT
+static
+#endif
+int ParGetCC(struct nufpar_s *fp);
+#ifndef PORT
+static
+#endif
+int LabTabFind(char *name);
+#ifndef PORT
+static
+#endif
+int XDefLabTabFind(char *name);
+#ifndef PORT
+static
+#endif
+void NuTexAnimXCall(int xdef_id, struct nutexanimenv_s *env);
 
-static struct nufpcomjmp_s nutexanimcomtab[19] = {
+#ifndef PORT
+static
+#endif
+struct nufpcomjmp_s nutexanimcomtab[19] = {
     {"tex", pftaTex},
     {"texadj", pftaTexAdj},
     {"wait", pftaWait},
@@ -59,6 +77,9 @@ static struct nufpcomjmp_s nutexanimcomtab[19] = {
     {NULL, NULL}
 };
 
+#ifdef PORT
+static /* file-local; nufile.c owns the global fpointers */
+#endif
 s32 fpointers[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 void NuTexAnimProgSysInit(void) {
@@ -228,7 +249,10 @@ static int EvalVars(int cc, int a, int b) {
     return 0;
 }
 
-static int ParGetCC(struct nufpar_s *fp) {
+#ifndef PORT
+static
+#endif
+int ParGetCC(struct nufpar_s *fp) {
     int cc;
 
     NuFParGetWord(fp);
@@ -266,7 +290,10 @@ static int ParGetCC(struct nufpar_s *fp) {
     return cc;
 }
 
-static int LabTabFind(char *name) {
+#ifndef PORT
+static
+#endif
+int LabTabFind(char *name) {
     int i;
     int cnt;
 
@@ -293,7 +320,10 @@ static int LabTabFind(char *name) {
     return labtabcnt - 1;
 }
 
-static int XDefLabTabFind(char *name) {
+#ifndef PORT
+static
+#endif
+int XDefLabTabFind(char *name) {
     int i;
     int cnt;
 
@@ -541,7 +571,10 @@ struct nutexanimprog_s *NuTexAnimProgReadScript(union variptr_u *buff, char *fna
     return p;
 }
 
-static void NuTexAnimXCall(int xdef_id, struct nutexanimenv_s *env) {
+#ifndef PORT
+static
+#endif
+void NuTexAnimXCall(int xdef_id, struct nutexanimenv_s *env) {
     struct nutexanimlist_s *list;
     struct nutexanim_s *nta;
     struct nutexanimenv_s *other_env;

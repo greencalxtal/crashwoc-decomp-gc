@@ -3,11 +3,19 @@
 #include <string.h>
 
 // If the backbuffer has been grabbed this frame.
+#ifdef PORT
+extern s32 backbuffer_grabbed_this_frame; /* defined in numtl.c */
+#else
 s32 backbuffer_grabbed_this_frame = 0;
+#endif
 int iss3cmp;
 
 // Back buffer TID.
+#ifdef PORT
+s32 backbuffer_tid = 0x270F; /* DOL value (nutex.s); 0x207F was a typo */
+#else
 s32 backbuffer_tid = 0x207F;
+#endif
 
 void ResetFwGlobals()
 {
@@ -70,7 +78,7 @@ void NudxFw_MakeBackBufferCopy(s32 force)
 {
 	if ((backbuffer_grabbed_this_frame == 0) || (force != 0))
 	{
-		//GS_CopyTextureFromFB(); This is a stub function. Is it supposed to do something?
+		GS_CopyTextureFromFB(); /* empty in the original too, kept for parity with the DOL */
 		NudxFw_SetBackBufferCopied(1);
 	}
 	return;
@@ -117,7 +125,7 @@ s32 NudxFw_BeginScene(s32 hRT)
   if ((hRT + -1 != g_dwCurrentRT) || (hRT != -1)) {
     SetRenderTarget(hRT);
   }
-  //GS_BeginScene();
+  GS_BeginScene();
   return 0;
 }
 
@@ -130,7 +138,7 @@ s32 SetRenderTarget(u32 hRT)
 s32 NudxFw_Clear(s32 flags,s32 colour,float depth)
 
 {
-  //GS_RenderClear(flags,colour,depth,0);
+  GS_RenderClear(flags,colour,depth,0);
   return 0;
 }
 
@@ -150,13 +158,13 @@ int NudxFw_FlipScreen(int hRT,int ss)
 s32 NudxFw_SetRenderState(enum _D3DRENDERSTATETYPE state, u32 data)
 
 {
-  //GS_SetRenderState(state,data);	//Empty function
+  GS_SetRenderState(state,data);	//Empty function
   return 0;
 }
 
 s32 NudxFw_SetTextureState(u32 stage, enum _D3DTEXTURESTAGESTATETYPE state, u32 data)
 {
-  //GS_SetTextureStageState(); //Empty function
+  GS_SetTextureStageState(); //Empty function
   return 0;
 }
 
@@ -226,11 +234,11 @@ s32 CreateDirect3D(struct HWND__ *hwnd)
   struct _GS_VIEWPORT gsvp;
   struct _D3DVIEWPORT8 vp;
 
-  //GS_RenderClear(1,0,1.0,0);
-  //GS_RenderClear(2,0,1.0,0);
-  //GS_RenderClear(0xf0,0,0.0,0);
+  GS_RenderClear(1,0,1.0,0);
+  GS_RenderClear(2,0,1.0,0);
+  GS_RenderClear(0xf0,0,0.0,0);
   GS_FlipScreen();
-  //GS_RenderClear(0xf0,0,0.0,0);
+  GS_RenderClear(0xf0,0,0.0,0);
   GS_FlipScreen();
   memset(&vp,0,0x18);
   vp.Height = 0x1c0;
@@ -242,6 +250,6 @@ s32 CreateDirect3D(struct HWND__ *hwnd)
   gsvp.height = 0x1c0;
   gsvp.MaxZ = 1.0;
   gsvp.MinZ = vp.MinZ;
-  //GS_SetViewport(&gsvp);
+  GS_SetViewport(&gsvp);
   return 0;
 }

@@ -35,27 +35,75 @@ static s32 nwinst;
 static s32 nwater_mtl;
 static struct nugscn_s* wgsc[256];
 static struct nuinstance_s* winst[256];
-static s32 dynamicWaterInitialised;
-static s32 dynamicWaterEnabled;
-static s32 dynamicWaterForceStepOneTex;
-static s32 dynamicWaterTextureIds[6];
-static struct nuvec4_s dynamicWaterUVOffsets[2][6];
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterInitialised;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterEnabled;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterForceStepOneTex;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterTextureIds[6];
+#ifndef PORT
+static
+#endif
+struct nuvec4_s dynamicWaterUVOffsets[2][6];
 struct numtl_s* water_copy_mtl;
 s32 DropletTID;
 struct nutex_s DropletTex;
-static s32 dynamicWaterBlurTex;
-static s32 dynamicWaterFlipState;
-static s32 dynamicWaterForceTex;
-static s32 dynamicWaterHeightSourceTex;
-static s32 dynamicWaterHeightTargetTex;
-static s32 dynamicWaterNormalTex;
-static struct D3DSurface* dynamicWaterSurfaces[6];
-static s32 dynamicWaterVelocitySourceTex;
-static s32 dynamicWaterVelocityTargetTex;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterBlurTex;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterFlipState;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterForceTex;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterHeightSourceTex;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterHeightTargetTex;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterNormalTex;
+#ifndef PORT
+static
+#endif
+struct D3DSurface* dynamicWaterSurfaces[6];
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterVelocitySourceTex;
+#ifndef PORT
+static
+#endif
+s32 dynamicWaterVelocityTargetTex;
 struct D3DTexture* pDropletTex;
 struct numtl_s* dynamicWaterMaterial;
-static float dynamicWaterDropFrequency;
-static float dynamicWaterBlurDist;
+#ifndef PORT
+static
+#endif
+float dynamicWaterDropFrequency;
+#ifndef PORT
+static
+#endif
+float dynamicWaterBlurDist;
 float dynamicWaterBlend;
 float dynamicWaterScale;
 static f32 dynamicWaterDropMaxScale;
@@ -63,7 +111,11 @@ static f32 dynamicWaterDropMinScale;
 static s32 dynamicWaterTurbulenceFrequency;
 static f32 dynamicWaterTurbulenceScale;
 static s32 dynamicWaterTurbulenceStrength;
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern float theta_step;
+#else
 static float theta_step;
+#endif
 struct nuvec4_s waterUVOffset[32];
 
 #endif // !NUWATER_H

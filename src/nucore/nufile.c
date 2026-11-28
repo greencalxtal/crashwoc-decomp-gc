@@ -6,6 +6,19 @@
 #include "nuerror.h"
 #include <string.h>
 
+#ifdef PORT
+/* The GameCube fread_NGC always reports the requested size (reads are padded
+ * to 32 bytes and never short). libc fread is short at EOF, which would drive
+ * NuFileRead's 'bytesleft' negative; emulate the console behaviour. */
+size_t port_fread(void *buf, size_t sz, size_t n, FILE *f); /* timed (port_fs.c) */
+static size_t port_fread_full(void *buf, size_t size, size_t count, FILE *f) {
+    size_t want = size * count, got = port_fread(buf, 1, want, f);
+    if (got < want) memset((char *)buf + got, 0, want - got);
+    return count;
+}
+#define fread port_fread_full
+#endif
+
 // Re-declare needed functions from numem.h
 void* NuMemAlloc(s32 size);
 void NuMemFree(void* data);
@@ -56,6 +69,14 @@ s32 NuFileExists(char* filename) {
 
     strcpy(name, "/");
 	strcat(name, filename);
+#ifdef PORT
+	{
+		/* the port's file index answers without opening the file (an open
+		 * on the memory card costs ~ms; every NuFileSize / NuFileLoad asks) */
+		extern const char *port_fs_resolve(const char *name);
+		return port_fs_resolve(name) != NULL;
+	}
+#endif
 	filep = fopen(name, "r");
 	if (filep != NULL) {
 		fclose(filep);
@@ -269,6 +290,10 @@ s32 NuFileSeek(s32 handle, s32 offset, s32 origin)
 			offset -= bytesleft;
 		}
 		bytesleft = 0;
+#ifdef PORT
+		/* fseek_NGC also resets the position NuFilePos reports */
+		if (origin == NUFILE_SEEK_START) thisbytesread = offset;
+#endif
 		return fseek(fpointers[handle], (long)offset, forig[origin]);
 	}
 }
@@ -279,6 +304,18 @@ s32 NuFileSize(char* fileName) {
 	s32 rv = -1;
 	s32 handle;
 
+#ifdef PORT
+	/* the port's file index has the size: no open + seek + close (each open
+	 * on the memory card costs ~2.7 ms, and NuFileLoad opens again to read) */
+	if (fileName != NULL && *fileName != 0) {
+		extern long port_fs_size(const char *name);
+		char name[128];
+		strcpy(name, "/");
+		strcat(name, fileName);
+		return (s32)port_fs_size(name);
+	}
+	return rv;
+#endif
 	if (fileName != NULL && *fileName != 0) {
 	    if (NuFileExists(fileName) != 0) {
             handle = NuFileOpen(fileName, NUFILE_READ);
@@ -425,6 +462,9 @@ void NuStopLoadScreen(s32 screen) {
 float NuFileReadFloat(s32 handle) {
 	float data = 0.0f;
 	NuFileRead(handle, &data, 4);
+#ifdef PORT
+	port_swap32(&data, 1);
+#endif
 	return data;
 }
 
@@ -432,6 +472,9 @@ float NuFileReadFloat(s32 handle) {
 s32 NuFileReadInt(s32 handle) {
 	s32 data;
 	NuFileRead(handle, &data, 4);
+#ifdef PORT
+	port_swap32(&data, 1);
+#endif
 	return data;
 }
 
@@ -439,6 +482,9 @@ s32 NuFileReadInt(s32 handle) {
 s16 NuFileReadShort(s32 handle) {
 	s16 data;
 	NuFileRead(handle, &data, 2);
+#ifdef PORT
+	port_swap16(&data, 1);
+#endif
 	return data;
 }
 
@@ -464,6 +510,9 @@ s32 NuFileBeginBlkRead(s32 handle, s32 blkType) {
         pos = NuFilePos(handle);
 		blkinfo[bh].pos = pos;
 		NuFileRead(handle, &blkinfo[bh], 8);
+#ifdef PORT
+		port_swap32(&blkinfo[bh], 2); /* block id + size */
+#endif
 		if (blkinfo[bh].hdr.size < 0) {
 			blkinfo[bh].hdr.size = -blkinfo[bh].hdr.size;
 		}

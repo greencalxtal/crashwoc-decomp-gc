@@ -7,6 +7,9 @@
 #include "nutex.h"
 #include "../numath.h"
 #include <string.h>
+#ifdef PORT
+#include "port.h"
+#endif
 
 static const unsigned long D3DSIMPLERENDERSTATEENCODE[82] = {
     0x00040260, 0x00040264, 0x00040268, 0x0004026C, 0x00040270, 0x00040274,
@@ -79,11 +82,26 @@ void ReadNuIFFTextureSet(s32 handle,struct nuscene_s *scene) {
       nuTex.decal = 0;
       imsize = ((nuTex.type & 0x80) == 0) ? NuTexImgSize(nuTex.type,nuTex.width,nuTex.height) : nuTex.mmcnt;
       nuTex.bits = (void*)malloc_x(imsize);
+#ifdef PORT
+      if (getenv("CWOC_TEXLOG")) port_log("tex %d/%d: type=0x%x %dx%d mm=%d imsize=%d", i, count, nuTex.type, nuTex.width, nuTex.height, nuTex.mmcnt, imsize);
+#endif
       NuFileRead(handle,nuTex.bits,imsize);
+#ifdef PORT
+      /* GameCube-native formats (type & 0x80) stay big-endian for the GX
+       * texture decoder; NU formats hold native 16/32-bit pixels. */
+      if ((nuTex.type & 0x80) == 0) {
+        s32 bpp = NuTexPixelSize(nuTex.type);
+        if (bpp == 32) port_swap32(nuTex.bits, imsize / 4);
+        else if (bpp == 16) port_swap16(nuTex.bits, imsize / 2);
+      }
+#endif
       pal_size = NuTexPalSize(nuTex.type);
       if (pal_size != 0) {
         nuTex.pal = (s32 *)malloc_x(pal_size);
         NuFileRead(handle,nuTex.pal,pal_size);
+#ifdef PORT
+        port_swap32(nuTex.pal, pal_size / 4);
+#endif
       }
       scene->tids[scene->numtids++] = (s16)NuTexCreate(&nuTex);
       
@@ -190,6 +208,21 @@ static void ReadNuIFFGSplineSet(s32 fh, struct nugscn_s *gsc) {
         temp = temp2;
         NuFileRead(fh,temp,name_ix);
         gsc->splines = (struct nugspline_s *)NuMemAlloc(gsc->numsplines * sizeof(struct nugspline_s));
+#ifdef PORT
+            /* [s32 len][s32 name offset][len * 3 floats] per spline, big-endian */
+            for(i = 0; i < gsc->numsplines; i++) {
+               port_swap32(temp, 2);
+               gsc->splines[i].len = (s16)*(s32*)temp;
+               temp += 4;
+               gsc->splines[i].name = gsc->nametable + (s16)*(s32*)temp;
+               temp += 4;
+               gsc->splines[i].pts = temp;
+               gsc->splines[i].ptsize = 0xc;
+               port_swap32(temp, gsc->splines[i].len * 3);
+               temp += gsc->splines[i].len * 0xc;
+            }
+            if (0)
+#endif
             for(i = 0; i < gsc->numsplines; i++) {
                gsc->splines[i].len = *(s16*)(temp + 2);
                 temp += 4;
@@ -255,6 +288,9 @@ struct nugobj_s* ReadNuIFFGeom(s32 handle, struct numtl_s** mtls) {
         switch (gobject->type) {
             case NUGOBJ_MESH:
                 NuFileRead(handle, &gobject->origin, 0xc);
+#ifdef PORT
+                port_swap32(&gobject->origin, 3);
+#endif
                 count = NuFileReadInt(handle);
                 for (j = 0; j < count; j++) {
                     geom = NuGeomCreate();
@@ -321,6 +357,9 @@ void ReadNuIFFGeomVtx(s32 fh, struct nugeom_s* geom)
         }
 
         NuFileRead(fh, vtx, cnt * 0x24);
+#ifdef PORT
+        port_fix_nuvtx_tc1(vtx, cnt);
+#endif
         GS_ARGBTORGBA(vtx, cnt);
     }
 }
@@ -344,6 +383,9 @@ static void ReadNuIFFFaceOnGeom(s32 handle,struct nufaceongeom_s *face) {
   bytes = face->nfaceons * 0x18;
   face->faceons = (struct nufaceon_s *)NuMemAlloc(bytes);
   NuFileRead(handle,face->faceons,bytes);
+#ifdef PORT
+  port_swap32(face->faceons, bytes / 4);
+#endif
   return;
 }
 
@@ -383,6 +425,9 @@ void ReadNuIFFGeomTri(fileHandle handle, struct nugeom_s* geom, enum nuprimtype_
     prim = NuPrimCreate(cnt, type);
     idxptr = (u16*)prim->idxbuff;
     NuFileRead(handle, idxptr, cnt * 2);
+#ifdef PORT
+    port_swap16(idxptr, cnt);
+#endif
     NuGeomAddPrim(geom, prim);
 }
 
@@ -400,6 +445,9 @@ static void ReadNuIFFGeomSkin(s32 handle,struct nugeom_s *geom) {
       bytes = geom->vtxcnt << 4;
       geom->vtxskininfo = NuMemAlloc(bytes);
       NuFileRead(handle,geom->vtxskininfo,bytes);
+#ifdef PORT
+      port_swap_layout(geom->vtxskininfo, "4441111", geom->vtxcnt); /* wts[3], joint_ixs[3], pad */
+#endif
     }
     else {
         for (i = 0; i < count; i++) {
@@ -415,6 +463,9 @@ static void ReadNuIFFGeomSkin(s32 handle,struct nugeom_s *geom) {
           bytes = (skin->vtxcnt * 4) * skin->mtxcnt;
           skin->weights = (f32 *)NuMemAlloc(bytes);
           NuFileRead(handle,skin->weights,bytes);
+#ifdef PORT
+          port_swap32(skin->weights, bytes / 4);
+#endif
           NuGeomAddSkin(geom,skin);
         }
     }
@@ -442,9 +493,15 @@ static void ReadNuIFFBlendShape(s32 fh, struct nugeom_s *geom) {
         nbytes = nblends * sizeof(s32);
         geom->blendgeom->ix = (s32 *)NuMemAlloc(nbytes);
         NuFileRead(fh, geom->blendgeom->ix, nbytes);
+#ifdef PORT
+        port_swap32(geom->blendgeom->ix, nbytes / 4);
+#endif
         nbytes = NuFileReadInt(fh);
         geom->blendgeom->offsets = (struct nuvec_s *)NuMemAlloc(nbytes);
         NuFileRead(fh, geom->blendgeom->offsets, nbytes);
+#ifdef PORT
+        port_swap32(geom->blendgeom->offsets, nbytes / 4);
+#endif
         for (i = 0; i < nblends; i++) {
             if (NuFileReadChar(fh)) {
                 geom->blendgeom->blend_offsets[i] = &geom->blendgeom->offsets[next_ix];
@@ -502,11 +559,17 @@ s32 ReadNuIFFInstSet(s32 fh,struct nuinstance_s **instances,struct nuinstanim_s 
   num_instances = NuFileReadInt(fh);
   *instances = (struct nuinstance_s *)NuMemAlloc(num_instances * sizeof(struct nuinstance_s)); //,"..\\nu2.ps2\\nu3d\\nuscene.c",0x5a3
   NuFileRead(fh,*instances,num_instances * sizeof(struct nuinstance_s));
+#ifdef PORT
+  port_fix_nuinstances(*instances, num_instances);
+#endif
   num_instanims = NuFileReadInt(fh);
   if (num_instanims != 0) {
       bytes = num_instanims * sizeof(struct nuinstanim_s);
     linstanims = (struct nuinstanim_s *)NuMemAlloc(bytes); //,"..\\nu2.ps2\\nu3d\\nuscene.c",0x5aa
     NuFileRead(fh,linstanims,bytes);
+#ifdef PORT
+    port_fix_nuinstanims(linstanims, num_instanims);
+#endif
     if (instanims != NULL) {
       *instanims = linstanims;
     }
@@ -531,6 +594,9 @@ static void ReadNuIFFSpecialObjects(s32 fh,struct nugscn_s *gsc) {
   gsc->numspecial = NuFileReadInt(fh);
   file_specials = (struct nufspecial_s *)malloc_x(gsc->numspecial * 0x50);
   NuFileRead(fh,file_specials,gsc->numspecial * 0x50);
+#ifdef PORT
+  port_fix_nufspecials(file_specials, gsc->numspecial);
+#endif
   gsc->specials = (struct nuspecial_s *)NuMemAlloc(gsc->numspecial * 0x50);
 
   for(i = 0; i < gsc->numspecial; i++) {
@@ -599,9 +665,15 @@ void ReadNuIFFTexAnimSet(s32 fh, struct nugscn_s* gsc, s16* tids)
     NuFileReadInt(fh);
     gsc->texanims = NuMemAlloc(gsc->numtexanims * sizeof(struct nutexanim_s)); //, "..\\nu2.ps2\\nu3d\\nugscn.c", 0xC68
     NuFileRead(fh, gsc->texanims, gsc->numtexanims * sizeof(struct nutexanim_s));
+#ifdef PORT
+    port_fix_nutexanims(gsc->texanims, gsc->numtexanims);
+#endif
     cnt = NuFileReadInt(fh) * 2;
     gsc->texanim_tids = (s16*)NuMemAlloc(cnt); //, "..\\nu2.ps2\\nu3d\\nugscn.c", 0xC6D
     NuFileRead(fh, gsc->texanim_tids, cnt);
+#ifdef PORT
+    port_swap16(gsc->texanim_tids, cnt / 2);
+#endif
 
     for (i = 0; i < gsc->numtexanims; i++){
         tex = &gsc->texanims[i]; //tex = gsc->texanims + (cnt << 5);
@@ -709,20 +781,35 @@ struct nuscene_s * NuSceneLoad(char *filename) {
   strcpy(file2,filename);
   fh = NuFileOpen(file2,NUFILE_READ);
   if (fh != 0) {
+#ifndef PORT /* callers pass string literals; lowering them is not needed by the port */
             strlwr(filename);
+#endif
             scene = (struct nuscene_s *)NuMemAlloc(0x3c);
             memset(scene,0,0x3c);
             blk = blkcnt;
             if (NuFileBeginBlkRead(fh,0) == 0x30435347) { //"0CSG"
               scene->gscene = (struct nugscn_s *)NuMemAlloc(0x74);
               memset(scene->gscene,0,0x74);
+#ifdef PORT
+              { /* where a scene load's CPU goes (log line per scene) */
+                extern unsigned long long port_prof_now(void);
+                extern void port_log(const char *fmt, ...);
+                unsigned long long t0 = port_prof_now();
+                ReadNuIFFGScene(fh,scene->gscene);
+                NuSceneAverageTextureSpaceVerts(scene);
+                port_log("scene: %s read in %.0f ms", filename, (port_prof_now() - t0) / 1000.0);
+              }
+              if (0)
+#endif
               ReadNuIFFGScene(fh,scene->gscene);
                 for (i = 0; i < scene->gscene->numinstance; i++) {
                       for (geom1 = scene->gscene->gobjs[scene->gscene->instances[i].objid]->geom;
                           geom1 != NULL; geom1 = geom1->next) {
                       }
                 }
+#ifndef PORT
               NuSceneAverageTextureSpaceVerts(scene);
+#endif
                 for (i = 0; i < scene->gscene->numgobj; i++) {
                       for (gobj1 = scene->gscene->gobjs[i]; gobj1 != NULL; gobj1 = gobj1->next_gobj) {
                             for (geom1 = *(&gobj1->geom); geom1 != NULL; geom1 = geom1->next) {
@@ -742,7 +829,9 @@ struct nuscene_s * NuSceneLoad(char *filename) {
             }
   }
   else {
+#ifndef PORT
     strlwr(filename);
+#endif
   }
   return scene;
 }

@@ -144,10 +144,21 @@ struct _GS_VECTOR4
 };
 
 struct _GS_VIEWPORT {
+#ifdef PORT
+    /* PORT: GameCube "ulong" is 32 bits. nuvport.c copies this into the
+     * 32-bit nuviewport_s; with u64 fields it got width/height 0, the screen
+     * scaling matrix (vpcsmtx) stayed zero and every screen-space effect drawn
+     * through it (arc lasers / electric beams) collapsed to (0,0). */
+    u32 X;
+    u32 Y;
+    u32 width;
+    u32 height;
+#else
     u64 X;
     u64 Y;
     u64 width;
     u64 height;
+#endif
     float MinZ;
     float MaxZ;
 };
@@ -333,7 +344,10 @@ struct _GS_FrameBufferCopy
 struct _GS_FrameBufferCopy GS_FrameBufferCopyPause;
 void* GS_FrameBufferCopydataptr;
 u32 GS_FrameBufferCopySize;
-static struct _GS_TEXTURE* GS_TexList;
+#ifndef PORT
+static
+#endif
+struct _GS_TEXTURE* GS_TexList;
 static GXColor GS_BgColour;
 struct _GXColor GS_BgColourBlack;
 

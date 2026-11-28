@@ -13,12 +13,25 @@ typedef enum terr_type {
 } TERR_TYPE;
 
 typedef struct TERRAINFLAGS_s {
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+    u32 : 31; /* PORT: pad so the value matches the big-endian bit positions */
     u32 rot : 1;
+#else
+    u32 rot : 1;
+#endif
 } TERRAINFLAGS;
 
 typedef struct platattrib {
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+    unsigned int : 30; /* PORT: pad so the value matches the big-endian bit positions */
+    unsigned int hit : 1;
+    unsigned int rotate : 1;
+#else
     unsigned int rotate : 1;
     unsigned int hit : 1;
+#endif
 } PLATATTRIB;
 
 typedef struct {

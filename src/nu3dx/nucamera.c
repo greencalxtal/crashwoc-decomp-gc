@@ -95,6 +95,16 @@ void NuCameraSet(struct nucamera_s *camera) {
     struct numtx_s mri;
 
     global_camera = *camera;
+#ifdef PORT
+    { /* geometry past the point where the level fog is total is drawn in the
+       * fog colour, which is also the clear colour: clip it (culling and the
+       * far plane) instead of processing it (port_fogclip_update) */
+        extern float port_fog_farclip;
+        if ((port_fog_farclip > 0.0f) && (global_camera.farclip > port_fog_farclip)) {
+            global_camera.farclip = port_fog_farclip;
+        }
+    }
+#endif
     FixAxes(&global_camera.mtx);
     if (camfx == NUCAMFX_NONE) {
         NuMtxInv(&vmtx,&global_camera.mtx);
@@ -112,6 +122,10 @@ void NuCameraSet(struct nucamera_s *camera) {
         NuMtxMul(&vmtx,&vmtx,&global_reflect.mtx);
         NuMtxMul(&vmtx,&vmtx,&mM);
     }
+#ifdef PORT /* widescreen mode: culling and screen projection follow the wider view */
+    { extern float port_wide_factor(void);
+    global_camera.aspect /= port_wide_factor(); }
+#endif
     SetProjectionMatrix(&pmtx,global_camera.fov,global_camera.aspect,global_camera.nearclip,global_camera.farclip);
     NuVpGetClippingMtx(&cmtx);
     NuVpGetScalingMtx(&smtx);

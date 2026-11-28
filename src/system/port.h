@@ -122,8 +122,13 @@ static struct numtx_s matWorldViewProj;
 static struct numtx_s matViewProj;
 static struct numtx_s invWorld;
 static struct numtx_s invWorldView;
+#ifdef PORT /* one object, defined in gslight.c (a static per includer broke lighting) */
+extern struct _GSMATRIX GS_LightViewMat;
+extern struct _GSMATRIX GS_LightMat;
+#else
 static struct _GSMATRIX GS_LightViewMat;
 static struct _GSMATRIX GS_LightMat;
+#endif
 static float refract;
 
 #endif // !PORT_H

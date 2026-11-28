@@ -83,7 +83,7 @@ void InitGameDebris(void) {
   
   for(i = 0; i < 170; i++) {
     GDeb[i].i = -1;
-    if (((GDeb[i].levbits >> Level) & 1) != 0) {
+    if (((PORT_W64(GDeb[i].levbits) >> Level) & 1) != 0) {
       GDeb[i].i = LookupDebrisEffect(GDeb[i].name);
     }
   }
@@ -129,6 +129,10 @@ void AddWarpDebris(struct obj_s *obj,struct nuvec_s *pos) {
   v.y = (obj->bot + obj->top) * obj->SCALE * 0.5f + (obj->pos).y;
   v.z = (obj->pos).z;
   AddFiniteShotDebrisEffect(&key,GDeb[77].i,&v,1);
+#ifdef PORT /* debug: frame-by-frame screenshots of the warp (CWOC_SHOT_DIR) */
+  { extern void port_shot_burst(int n); extern void port_gx_trace_later(int f, int n);
+    port_shot_burst(80); port_gx_trace_later(3, 200000); }
+#endif
   return;
 }
 
@@ -190,7 +194,7 @@ void AddAnimDebris(struct CharacterModel *model,struct numtx_s *mtxLOCATOR,s32 a
       return;
   }
   for(adeb = ADeb; adeb->character != -1; adeb++) {
-      if (((model->character == adeb->character) && (action == adeb->action)) && (((adeb->levbits >> Level) & 1) != 0)) {
+      if (((model->character == adeb->character) && (action == adeb->action)) && (((PORT_W64(adeb->levbits) >> Level) & 1) != 0)) {
         if (((obj == NULL) || ((((adeb->flags & 0x10) == 0 || ((obj->ground & 2U) != 0)) &&
              (((adeb->flags & 0x80) == 0 || (obj->submerged == 0)))))) && (((adeb->flags & 4) != 0 ||
             (((((adeb->flags & 8) != 0 && (time >= adeb->time)) &&

@@ -201,9 +201,17 @@ struct FIREBOSSSTRUCT {
   void *Rock;
 };
 
+#ifdef PORT /* full layout (16 bytes): GDeb[] is indexed here */
+struct gdeb_s {
+    s32 i;
+    char *name;
+    u64 levbits;
+};
+#else
 struct gdeb_s {
   s32 i;
 };
+#endif
 
 extern s32 VEHICLECONTROL;
 extern struct nuvec_s WorldAxis[3];
@@ -252,14 +260,22 @@ extern struct SIMWHEEL GenericTrail[1];
 
 struct nuvec_s SetNuVec(f32 x,f32 y,f32 z);
 struct nuvec_s *SetNuVecPntr(f32 x,f32 y,f32 z);
+#ifndef PORT
 void PointAlongSpline(struct nugspline_s *spl,float ratio,struct nuvec_s *dst,short *angle,short *tilt);
+#endif
 struct numtx_s *DrawJeep(struct JEEPSTRUCT *Jeep);
 struct BUGSAVE *LoadBuggyData(struct BUGSAVE *Data,s32 Indx);
 s32 CurrentWesternPosition(void);
 void ProcessJeepTrails(void);
 
-static f32 JeepCamX;
-static f32 JeepCamY;
+#ifndef PORT
+static
+#endif
+f32 JeepCamX;
+#ifndef PORT
+static
+#endif
+f32 JeepCamY;
 
 struct nuvec_s BaseWheelPosition[6];
 struct enemyjeep_s EnemyJeep[4];

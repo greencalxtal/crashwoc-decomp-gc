@@ -4,13 +4,16 @@
 #include "types.h"
 
 
+#if !(defined(PORT) && defined(_NEWLIB_VERSION)) /* newlib (Vita) defines it */
 struct __sbuf //0x8
 {
     unsigned char* _base;
     int _size;
 };
+#endif
 
 
+#if !(defined(PORT) && defined(_NEWLIB_VERSION)) /* newlib (Vita) defines it */
 // Size: 0x18
 struct _Bigint
 {
@@ -21,6 +24,7 @@ struct _Bigint
     int _wds; // Offset: 0x10, DWARF: 0xFDCC
     unsigned int _x[1]; // Offset: 0x14, DWARF: 0xFDF3
 };
+#endif
 
 // Size: 0x24
 struct tm
@@ -36,6 +40,7 @@ struct tm
     int tm_isdst; // Offset: 0x20, DWARF: 0xF29F
 };
 
+#if !(defined(PORT) && defined(_NEWLIB_VERSION)) /* newlib (Vita) defines it */
 // Size: 0xC
 struct _glue
 {
@@ -43,6 +48,7 @@ struct _glue
     int _niobs; // Offset: 0x4, DWARF: 0xF32D
     struct __sFILE* _iobs; // Offset: 0x8, DWARF: 0xF356
 };
+#endif
 
 
 /*
@@ -66,6 +72,7 @@ union
 } _new; //0xF0
 */
 
+#if !(defined(PORT) && defined(_NEWLIB_VERSION)) /* newlib (Vita) defines it */
 // Size: 0x88
 struct _atexit
 {
@@ -73,6 +80,7 @@ struct _atexit
     int _ind;
     void(*_fns[32])();
 };
+#endif
 
 // Size: 0x10
 struct _sceDmaTag
@@ -151,6 +159,7 @@ struct _LARGE_INTEGER_NGC
 };
 
 
+#if !(defined(PORT) && defined(_NEWLIB_VERSION)) /* newlib (Vita) defines it */
 // Size: 0x58
 struct __sFILE
 {
@@ -176,7 +185,9 @@ struct __sFILE
     int _offset; // Offset: 0x50, DWARF: 0xF6BA
     struct _reent* _data; // Offset: 0x54, DWARF: 0xF6E4
 };
+#endif
 
+#if !(defined(PORT) && defined(_NEWLIB_VERSION)) /* newlib (Vita) defines it */
 // Size: 0x2EC
 struct _reent
 {
@@ -221,6 +232,7 @@ struct _reent
     struct _glue __sglue; // Offset: 0x1D8, DWARF: 0xFC6B
     struct __sFILE __sf[3]; // Offset: 0x1E4, DWARF: 0xFC97
 };
+#endif
 
 
 // Size: 0xC

@@ -2,7 +2,9 @@
 #include <string.h>
 
 s32 CREDITCOUNT;
+#ifndef PORT
 struct CREDIT_s Credit [323];
+#endif
 f32 credit_speed;
 f32 credit_time;
 
@@ -13,6 +15,9 @@ struct CREDIT_s
     short colour; // Offset: 0x4, DWARF: 0x188EC6
     short size; // Offset: 0x6, DWARF: 0x188EEF
 };
+#ifdef PORT
+struct CREDIT_s Credit [323];
+#endif
 
 static const unsigned long D3DSIMPLERENDERSTATEENCODE[82] = {
     0x00040260, 0x00040264, 0x00040268, 0x0004026C, 0x00040270, 0x00040274,

@@ -38,6 +38,9 @@ f32 EdFileReadFloat(void)
 {
 	f32 tmp = 0.0f;
 	EdFileRead(&tmp, sizeof(f32));
+	#ifdef PORT
+	port_swap32(&tmp, 1);
+#endif
 	return tmp;
 }
 
@@ -45,6 +48,9 @@ s32 EdFileReadInt(void)
 {
 	s32 tmp = 0;
 	EdFileRead(&tmp, sizeof(s32));
+	#ifdef PORT
+	port_swap32(&tmp, 1);
+#endif
 	return tmp;
 }
 
@@ -52,6 +58,9 @@ s16 EdFileReadShort(void)
 {
 	s16 tmp = 0;
 	EdFileRead(&tmp, sizeof(s16));
+	#ifdef PORT
+	port_swap16(&tmp, 1);
+#endif
 	return tmp;
 }
 

@@ -98,6 +98,56 @@ struct nuanimdata_s * NuAnimDataFixPtrs(struct nuanimdata_s *animdata,s32 addres
     return animdata;
 }
 
+
+#ifdef PORT
+/* Byte-swap a .ani memory image (NUANIMDATAHDR_s + nuanimdata_s graph) in
+ * place, following the same pointers as NuAnimDataFixPtrs. Stored pointers
+ * are addresses in the original layout; 'delta' maps them to the buffer. */
+#define PORT_ANI_PTR(v) ((v) ? (void *)((s32)(v) + delta) : NULL)
+static void port_swap_animdata_image(struct NUANIMDATAHDR_s *hdr) {
+    s32 delta, c, n, k;
+    struct nuanimdata_s *ad;
+    port_swap32(hdr, 3);
+    delta = (s32)hdr - hdr->address_offset;
+    port_visit_reset();
+    ad = PORT_ANI_PTR(hdr->animdata);
+    if (ad == NULL || !port_visit_once(ad)) return;
+    port_swap32(ad, 4);
+    if (ad->chunks == NULL) return;
+    {
+        struct nuanimdatachunk_s **chunks = PORT_ANI_PTR(ad->chunks);
+        port_swap32(chunks, ad->nchunks);
+        for (c = 0; c < ad->nchunks; c++) {
+            struct nuanimdatachunk_s *ch = PORT_ANI_PTR(chunks[c]);
+            struct nuanimcurveset_s **sets;
+            if (ch == NULL || !port_visit_once(ch)) continue;
+            port_swap32(ch, 5);
+            if (ch->animcurvesets == NULL) continue;
+            sets = PORT_ANI_PTR(ch->animcurvesets);
+            port_swap32(sets, ch->numnodes);
+            for (n = 0; n < ch->numnodes; n++) {
+                struct nuanimcurveset_s *cs = PORT_ANI_PTR(sets[n]);
+                struct nuanimcurve_s **set;
+                if (cs == NULL || !port_visit_once(cs)) continue;
+                port_swap32(cs, 3);
+                if (cs->constants != NULL) port_swap32(PORT_ANI_PTR(cs->constants), cs->ncurves);
+                if (cs->set == NULL) continue;
+                set = PORT_ANI_PTR(cs->set);
+                port_swap32(set, cs->ncurves);
+                for (k = 0; k < cs->ncurves; k++) {
+                    struct nuanimcurve_s *cv = PORT_ANI_PTR(set[k]);
+                    if (cv == NULL || !port_visit_once(cv)) continue;
+                    port_swap32(cv, 4);
+                    if (cv->animkeys != NULL && port_visit_once(PORT_ANI_PTR(cv->animkeys)))
+                        port_swap32(PORT_ANI_PTR(cv->animkeys), cv->numkeys * 4);
+                }
+            }
+        }
+    }
+}
+#undef PORT_ANI_PTR
+#endif
+
 //PS2 Match
 struct nuanimdata_s * NuAnimDataLoadBuff(char *file,union variptr_u *buff,union variptr_u *endbuff)
 {
@@ -112,9 +162,16 @@ struct nuanimdata_s * NuAnimDataLoadBuff(char *file,union variptr_u *buff,union 
   addroff = NuFileLoadBuffer(file,mem,(s32)endbuff->voidptr - (s32)mem);
   if (addroff == 0) {
     NuErrorProlog("..\\nu2.ps2\\nu3d\\nuanim.c",0xb6e)("Could not read from <%s>, either file is not there or the buffer may be full",file);
+#ifdef PORT
+    /* the GameCube survives this by reading address 0; return "no anim" instead */
+    return NULL;
+#endif
   }
 
   dathdr = (struct NUANIMDATAHDR_s *)buff->voidptr;
+#ifdef PORT
+  port_swap_animdata_image(dathdr);
+#endif
   buff->voidptr = (void *)((s32)&dathdr->version + addroff);
   tmp = (s32)dathdr - dathdr->address_offset;
   dathdr->address_offset = tmp;
@@ -279,6 +336,9 @@ struct nuanimdata_s* NuAnimDataRead(s32 fh)
         if (bytes != 0) {
             chunk->keys = (struct nuanimkey_s *)NuMemAlloc(bytes << 4);		//chunk->keys = (struct nuanimkey_s *)NuMemAllocFn(bytes << 4, "..\\nu2.ps2\\nu3d\\nuanim.c", 0x19E);
             NuFileRead(fh, chunk->keys, bytes << 4);
+#ifdef PORT
+            port_swap32(chunk->keys, (bytes << 4) / 4);
+#endif
         }
         else {
             chunk->keys = NULL;
@@ -288,6 +348,9 @@ struct nuanimdata_s* NuAnimDataRead(s32 fh)
         if (bytes != 0) {
             chunk->curves = (struct nuanimcurve_s *)NuMemAlloc(bytes << 4);	//chunk->curves = (struct nuanimcurve_s *)NuMemAllocFn(bytes << 4, "..\\nu2.ps2\\nu3d\\nuanim.c", 0x1AB);
             NuFileRead(fh, chunk->curves, bytes << 4);
+#ifdef PORT
+            port_swap32(chunk->curves, (bytes << 4) / 4);
+#endif
         }
         else {
             chunk->curves = NULL;
@@ -694,7 +757,19 @@ f32 NuAnimCurveCalcVal2(struct nuanimcurve_s* animcurve, struct nuanimtime_s* at
     int offset;
     u8* test;
 
+#ifdef PORT
+    /* the .ani loader swaps mask as a u32: take bytes 1..3 of the big-endian
+     * word by value (the byte view picked the wrong bytes on little-endian:
+     * wrong key, extrapolated blend-shape weights -> characters stretching) */
+    u8 port_mask_bytes[4];
+    port_mask_bytes[0] = (u8)(animcurve->mask >> 24);
+    port_mask_bytes[1] = (u8)(animcurve->mask >> 16);
+    port_mask_bytes[2] = (u8)(animcurve->mask >> 8);
+    port_mask_bytes[3] = (u8)animcurve->mask;
+    test = port_mask_bytes;
+#else
     test = (u8*)&animcurve->mask; // ???
+#endif
     switch (atime->time_byte) {
         case 0:
             offset = BitCountTable[(animcurve->mask >> 0x18) & atime->time_mask];

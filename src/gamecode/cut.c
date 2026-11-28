@@ -111,6 +111,19 @@ struct instNUGCUTSCENE_s {
     struct NUGCUTSCENE_s *cutscene;
     struct nuvec_s centre;
     float maxdistsqr;
+#ifdef PORT
+    int : 22; /* PORT: big-endian bit positions (fields reversed) */
+    int been_updated_this_frame:1;
+    int is_disabled:1;
+    int is_visible:1;
+    int checkmaxdist:1;
+    int checkbboxclip:1;
+    int has_mtx:1;
+    int autostart:1;
+    int looping:1;
+    unsigned int is_playing:1;
+    int played_first_frame:1;
+#else
     int played_first_frame:1;
     unsigned int is_playing:1;
     int looping:1;
@@ -121,6 +134,7 @@ struct instNUGCUTSCENE_s {
     int is_visible:1;
     int is_disabled:1;
     int been_updated_this_frame:1;
+#endif
     float cframe;
     float rate;
     void *icameras;
@@ -143,9 +157,19 @@ short RO_640460[8];
 struct anim_s CutAnim;
 struct GTimer CutTimer;
 s32 CutAudio[32];
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct NUGCUTLOCFNDATA_s cutscene_locatorfns[2];
+#else
 static struct NUGCUTLOCFNDATA_s cutscene_locatorfns[2];
-static struct instNUGCUTSCENE_s *CutInst[32];
-static struct NUGCUTSCENE_s *CutScene[32];
+#endif
+#ifndef PORT
+static
+#endif
+struct instNUGCUTSCENE_s *CutInst[32];
+#ifndef PORT
+static
+#endif
+struct NUGCUTSCENE_s *CutScene[32];
 struct anim_s CutVortexAnim;
 struct nuvec_s campos_SPACE;
 u16 cutang_FRONTEND[2];
@@ -174,11 +198,20 @@ struct nucolour3_s cutdircol[3];
 struct nuvec_s cutambcol;
 struct nuvec_s cutdir[3];
 
-static s32 cutdebgroups[32];
+#ifndef PORT
+static
+#endif
+s32 cutdebgroups[32];
 static s32 ghg_inst_count;
 static struct ghg_inst_s ghg_insts[32];
-static s32 scene_inst_count;
-static struct scene_inst_s scene_insts[32];
+#ifndef PORT
+static
+#endif
+s32 scene_inst_count;
+#ifndef PORT
+static
+#endif
+struct scene_inst_s scene_insts[32];
 static s32 music_volume;
 struct csc_s *CutChar;
 s32 loadcut_chardatfile;
@@ -218,18 +251,45 @@ extern float DIVPANEL3DY;
 extern float PANEL3DMULX;
 extern float PANEL3DMULY;
 
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct csc_s csc_titles[];
+#else
 static struct csc_s csc_titles[] = {{NULL, NULL, NULL}};
+#endif
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct cutscenedesc_s csd_titles[];
+#else
 static struct cutscenedesc_s csd_titles[] = {{NULL, NULL, -1, 0}};
+#endif
 static struct csc_s csc_s32ro1[] = {{NULL, NULL, NULL}};
 static struct cutscenedesc_s csd_s32ro1[] = {{NULL, NULL, -1, 0}};
 static struct csc_s csc_s32ro2[] = {{NULL, NULL, NULL}};
 static struct cutscenedesc_s csd_s32ro2[] = {{NULL, NULL, -1, 0}};
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct csc_s csc_outro[];
+#else
 static struct csc_s csc_outro[] = {{NULL, NULL, NULL}};
+#endif
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct cutscenedesc_s csd_outro[];
+#else
 static struct cutscenedesc_s csd_outro[] = {{NULL, NULL, -1, 0}};
+#endif
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct csc_s csc_outro2[];
+#else
 static struct csc_s csc_outro2[] = {{NULL, NULL, NULL}};
+#endif
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct cutscenedesc_s csd_outro2[];
+#else
 static struct cutscenedesc_s csd_outro2[] = {{NULL, NULL, -1, 0}};
+#endif
 
-static void AppCutSceneFindCharacters(struct NUGCUTSCENE_s *cutscene);
+#ifndef PORT
+static
+#endif
+void AppCutSceneFindCharacters(struct NUGCUTSCENE_s *cutscene);
 void AppCutSceneCharacterRender(struct instNUGCUTSCENE_s *icutscene,struct NUGCUTSCENE_s *cutscene,
                                 struct instNUGCUTCHAR_s *icutchar,struct NUGCUTCHAR_s *cutchar,
                                 float current_frame);
@@ -311,7 +371,10 @@ static struct nuscene_s * InstNuGScnRead(union variptr_u *ptr,union variptr_u *e
 }
 
 //NGC MATCH //inline with InitCutScenes??
-static void CutSceneEndFunction(void *icutscene) {
+#ifndef PORT
+static
+#endif
+void CutSceneEndFunction(void *icutscene) {
     if (cutmovie == 0) {
         NewMenu(&Cursor,0,0,-1);
         if (logos_played == 0) {
@@ -325,7 +388,10 @@ static void CutSceneEndFunction(void *icutscene) {
 }
 
 //NGC MATCH //inline with InitCutScenes??
-static void CutSceneNextFunction(void *icutscene) {
+#ifndef PORT
+static
+#endif
+void CutSceneNextFunction(void *icutscene) {
     cutworldix++;
     if (CutAudio[cutworldix] != -1) {
         NuSoundStopStream(4);
@@ -343,7 +409,10 @@ static void CutSceneNextFunction(void *icutscene) {
 }
 
 //NGC MATCH //inline with InitCutScenes??
-static void CutSceneNextLogoFunction(void *icutscene) {
+#ifndef PORT
+static
+#endif
+void CutSceneNextLogoFunction(void *icutscene) {
     cutworldix++;
     NewMenu(&Cursor,0,0,-1);
     if (logos_played == 0) {
@@ -601,7 +670,10 @@ static struct NUHGOBJ_s* FindCutChar(char* name)
 }
 
 //PS2
-static void AppCutSceneFindCharacters(struct NUGCUTSCENE_s *cutscene)
+#ifndef PORT
+static
+#endif
+void AppCutSceneFindCharacters(struct NUGCUTSCENE_s *cutscene)
 {    
     struct NUGCUTCHARSYS_s *charSys;
     struct NUGCUTCHAR_s *cutchar;
@@ -1003,7 +1075,10 @@ void CloseCutMovie(s32 all)
 
 
 //part of cutscene_locatorfns variable
-static void locatorfn_fadeout(struct instNUGCUTSCENE_s *icutscene,struct NUGCUTLOCATORSYS_s *locatorsys, struct instNUGCUTLOCATOR_s *ilocator,struct NUGCUTLOCATOR_s *locator,float currf,struct numtx_s *wm) {
+#ifndef PORT
+static
+#endif
+void locatorfn_fadeout(struct instNUGCUTSCENE_s *icutscene,struct NUGCUTLOCATORSYS_s *locatorsys, struct instNUGCUTLOCATOR_s *ilocator,struct NUGCUTLOCATOR_s *locator,float currf,struct numtx_s *wm) {
     struct nuanimtime_s atime;
     float remaining;
     

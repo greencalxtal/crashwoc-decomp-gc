@@ -36,6 +36,17 @@ u32 QuadListColour;
 s32 ShadowColour;
 
 
+#ifdef PORT
+/* Native port: vertex data goes through the GX emulation layer (port/src/gx_gl.c)
+ * instead of the GameCube write-gather FIFO; inline writers for the hot loops. */
+#include "port_gx_inline.h"
+void port_gs_draw_indexed(int strips, const short *idx, u32 count, const void *verts, int constcol, u32 col);
+void port_gs_draw_tskin(const void *vertlist, int n, const void *srcverts, const short *idx);
+#define PORT_GS_COLOUR(constcol, col) do { constcol = 1; \
+    if (IsStencil != 0 || ShadowBodge != GX_TEVSTAGE0) col = (u32)ShadowColour; \
+    else if (GS_MaterialSourceEmissive != 0) constcol = 0; \
+    else col = GS_MaterialEmissiveColour(); } while (0)
+#else
 static inline void GXPosition3f32(const f32 x, const f32 y, const f32 z)
 {
     GXFIFO.f32 = x;
@@ -92,6 +103,8 @@ static inline void GXColor3f32(const f32 r, const f32 g, const f32 b) {
     GXFIFO.u8 = (u8)(g * 255.0);
     GXFIFO.u8 = (u8)(b * 255.0);
 }
+
+#endif
 
 static inline u32 GS_MaterialEmissiveColour(void) {
     union {
@@ -357,6 +370,16 @@ void GS_DrawIndexedTriStrip(u32 VertexCount,short *pIndexData,float *vertlist,s3
         GXSetVtxDesc(GX_VA_CLR0,GX_DIRECT);
         GXSetVtxDesc(GX_VA_TEX0,GX_DIRECT);
     }
+#ifdef PORT
+    {
+        int cc;
+        u32 col = 0;
+        PORT_GS_COLOUR(cc, col);
+        port_gs_draw_indexed(1, pIndexData, VertexCount, vertlist, cc, col);
+        DBTimerEnd(0x19);
+        return;
+    }
+#endif
     for (i = VertexCount; i != 0; i--) {
             GXBegin(GX_TRIANGLESTRIP,GX_VTXFMT2,*pIndexData);
             for (j = *pIndexData++; j > 0; j--) {
@@ -381,6 +404,16 @@ void GS_DrawIndexedTriList(u32 nverts,short *indexlist,float *vertlist,s32 strid
         GXSetVtxDesc(GX_VA_CLR0,GX_DIRECT);
         GXSetVtxDesc(GX_VA_TEX0,GX_DIRECT);
     }
+#ifdef PORT
+    {
+        int cc;
+        u32 col = 0;
+        PORT_GS_COLOUR(cc, col);
+        port_gs_draw_indexed(0, indexlist, nverts, vertlist, cc, col);
+        DBTimerEnd(0x18);
+        return;
+    }
+#endif
     GXBegin(GX_TRIANGLES,GX_VTXFMT2,nverts);
 
     for (i = 0; i < nverts; i++) {
@@ -450,6 +483,32 @@ void GS_DrawTriListTTL(struct _GS_VERTEXTL* vertlist, s16 nverts) {
     }
 }
 
+#ifdef PORT
+/* GS_DrawQuadListBeginBlock without the GXBegin (renderpsdma writes its quads
+ * straight into the render batch, port_quads.h) */
+void GS_DrawQuadListSetState(int nverts,int arg1) {
+  if (arg1 != 0) {
+    GS_SetLightingNone();
+  }
+  else {
+    TTLLights();
+  }
+  GXSetChanCtrl(GX_COLOR0A0,0,GX_SRC_REG,GX_SRC_VTX,0,GX_DF_NONE,GX_AF_NONE);
+  QBlockverts = nverts;
+  if (GS_CurrentVertDesc != 0x81) {
+    GS_CurrentVertDesc = 0x81;
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS,GX_DIRECT);
+    GXSetVtxDesc(GX_VA_CLR0,GX_DIRECT);
+    GXSetVtxDesc(GX_VA_TEX0,GX_DIRECT);
+  }
+}
+
+void GS_DrawQuadListBeginBlock(int nverts,int arg1) {
+  GS_DrawQuadListSetState(nverts, arg1);
+  GXBegin(GX_QUADS,GX_VTXFMT1,(u16)nverts);
+}
+#else
 //NGC MATCH
 void GS_DrawQuadListBeginBlock(int nverts,int arg1) {
   if (arg1 != 0) {
@@ -470,6 +529,7 @@ void GS_DrawQuadListBeginBlock(int nverts,int arg1) {
   GXBegin(GX_QUADS,GX_VTXFMT1,(u16)nverts);
   return;
 }
+#endif
 
 //NGC MATCH
 void GS_DrawQuadListSetVert(struct _GS_VECTOR3 *pos,float u,float v) {
@@ -492,6 +552,32 @@ void GS_SetQuadListRGBA(s32 r,s32 g,s32 b,s32 a) {
 }
 
 //NGC MATCH
+#ifdef PORT
+/* skinning.c fused path: the vertex description GS_DrawTriListTSkin sets; returns
+ * whether it is the lit path and the colour of the unlit (shadow) path */
+s32 port_gs_tskin_desc(u32 *constcol) {
+  if (GS_EnableLightingFlag != 0) {
+    if (GS_CurrentVertDesc != 0x82) {
+      GS_CurrentVertDesc = 0x82;
+      GXClearVtxDesc();
+      GXSetVtxDesc(GX_VA_POS,GX_DIRECT);
+      GXSetVtxDesc(GX_VA_NRM,GX_DIRECT);
+      GXSetVtxDesc(GX_VA_CLR0,GX_DIRECT);
+      GXSetVtxDesc(GX_VA_TEX0,GX_DIRECT);
+    }
+    return 1;
+  }
+  if (GS_CurrentVertDesc != 0x80) {
+    GS_CurrentVertDesc = 0x80;
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS,GX_DIRECT);
+    GXSetVtxDesc(GX_VA_CLR0,GX_DIRECT);
+  }
+  *constcol = (u32)ShadowColour;
+  return 0;
+}
+#endif
+
 void GS_DrawTriListTSkin(struct _GS_VERTEXNORM *vertlist,s32 nverts,struct _GS_VERTEXSKIN *srcverts,short *pIndexData) {
   s32 i;
 
@@ -507,6 +593,11 @@ void GS_DrawTriListTSkin(struct _GS_VERTEXNORM *vertlist,s32 nverts,struct _GS_V
     }
 //  GXSetArray(10,&srcverts->nx,0x38); //alpha version
 //  GXSetArray(0xd,&srcverts->u,0x38); //alpha version
+#ifdef PORT
+    port_gs_draw_tskin(vertlist, nverts, srcverts, pIndexData);
+    DBTimerEnd(0x1a);
+    return;
+#endif
     GXBegin(GX_TRIANGLES,GX_VTXFMT2,(u16)nverts);
       for (i = 0; i < nverts; i++) {
       GXPosition3f32(vertlist->x,vertlist->y,vertlist->z);

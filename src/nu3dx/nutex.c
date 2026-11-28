@@ -68,6 +68,9 @@ s32 NuTexCreate(struct nutex_s *nutex) {
 
 //MATCH NGC
 s32 NuTexGetDecalInfo(s32 tid) {
+#ifdef PORT
+  if (tid < 1 || tid > (int)(sizeof(tinfo) / sizeof(tinfo[0]))) return 0;
+#endif
   return (s32)tinfo[tid + -1].tex.decal;
 }
 
@@ -84,7 +87,11 @@ s32 NuTexCreateFromSurface(struct nutex_s *tex, struct D3DTexture *surface) {
 void NuTexDestroy(s32 id)
 {
 	id--;
+#ifdef PORT
+	if (id > -1 && id < (int)(sizeof(tinfo) / sizeof(tinfo[0])))
+#else
 	if (id > -1)
+#endif
 	{
 		if (tinfo[id].tex.bits != NULL)
 		{
@@ -111,6 +118,11 @@ u32 NuTexUnRef(s32 id)
       return (void *) new_var;
     }
   }
+#ifdef PORT
+  /* the backbuffer pseudo texture (tid 0x270F, pause screen) is past the
+     table: GameCube decremented a random word, the port must not */
+  if (id >= (int)(sizeof(tinfo) / sizeof(tinfo[0]))) return 0;
+#endif
   return --tinfo[id].ref;
 }
 
@@ -239,6 +251,12 @@ s32 NuTexReadBitmapMM(char *filename, s32 mmlevel, struct nutex_s *tex)
             NuFilePos(fh);
             NuFileRead(fh, &bmh.bfType, sizeof(bmh) - 2);
             NuFileRead(fh, &bmi, sizeof(bmi));
+#ifdef PORT
+            /* the disc's BMPs were converted to big-endian by the original tools */
+            port_swap_layout(&bmh.bfType, "2422", 1);
+            port_swap32(&bmh.bfOffBits, 1);
+            port_swap_layout(&bmi, "44422444444", 1);
+#endif
             switch (bmi.biBitCount) {
             case 32:
                 tex->type = NUTEX_RGBA32;
@@ -252,23 +270,41 @@ s32 NuTexReadBitmapMM(char *filename, s32 mmlevel, struct nutex_s *tex)
                 tex->type = NUTEX_PAL4;
                 palsize = 0x40;
                 NuFileRead(fh, palette_128, 0x40);
+#ifdef PORT
+                port_swap32(palette_128, 0x40 / 4);
+#endif
                 for (i = 0; i < 16; i++) {
                     colour.u32 = palette_128[i];
+#ifdef PORT /* same value-level swap as the big-endian byte swap */
+                    swap = colour.u8[3];
+                    colour.u8[3] = colour.u8[1];
+                    colour.u8[1] = swap;
+#else
                     swap = colour.u8[0];
                     colour.u8[0] = colour.u8[2];
                     colour.u8[2] = swap;
+#endif
                     palette_128[i] = colour.u32;
                 }
                 break;
             case 8:
                 tex->type = NUTEX_PAL8;
                 NuFileRead(fh, palette_128, 0x400);
+#ifdef PORT
+                port_swap32(palette_128, 0x400 / 4);
+#endif
                 palsize = 0x400;
                 for (i = 0; i < 256; i++) {
                     colour.u32 = palette_128[i];
+#ifdef PORT /* same value-level swap as the big-endian byte swap */
+                    swap = colour.u8[3];
+                    colour.u8[3] = colour.u8[1];
+                    colour.u8[1] = swap;
+#else
                     swap = colour.u8[0];
                     colour.u8[0] = colour.u8[2];
                     colour.u8[2] = swap;
+#endif
                     palette_128[i] = colour.u32;
                 }
                 break;
@@ -299,6 +335,9 @@ s32 NuTexReadBitmapMM(char *filename, s32 mmlevel, struct nutex_s *tex)
             }
             tmpbuff = tex->bits;
             NuFileRead(fh, tmpbuff, NuTexImgSize(tex->type, tex->width, tex->height));
+#ifdef PORT
+            if (tex->type == NUTEX_RGBA32) port_swap32(tmpbuff, NuTexImgSize(tex->type, tex->width, tex->height) / 4);
+#endif
             dst.voidptr = malloc_x(rowsize);
             top = tex->bits;
             bottom = top + NuTexImgSize(tex->type, tex->width, tex->height) - rowsize;

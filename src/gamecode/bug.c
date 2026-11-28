@@ -26,22 +26,58 @@ extern s32 FRAMES;
 void GetALONG(struct nuvec_s *pos,struct RPos_s *rpos,s32 iRAIL,s32 iALONG,s32 info);
 
 BUGAREA BugArea[4];
-static f32 BUGFADETIME = 2.0f;
-static f32 mechlight_distance = 2.0f;
+#ifndef PORT
+static
+#endif
+f32 BUGFADETIME = 2.0f;
+#ifndef PORT
+static
+#endif
+f32 mechlight_distance = 2.0f;
 static f32 mechlight_radius = 5.0f;
-static f32 mechlight_fade;
+#ifndef PORT
+static
+#endif
+f32 mechlight_fade;
 static f32 buglight_distance_ = 2.0f;
-static f32 buglight_fade;
-static ushort buglight_ang[4];
-static struct nuvec_s bug_pos;
-static struct nuvec_s bug_splpos;
-static f32 bug_scale;
-static f32 bug_fade;
+#ifndef PORT
+static
+#endif
+f32 buglight_fade;
+#ifndef PORT
+static
+#endif
+ushort buglight_ang[4];
+#ifndef PORT
+static
+#endif
+struct nuvec_s bug_pos;
+#ifndef PORT
+static
+#endif
+struct nuvec_s bug_splpos;
+#ifndef PORT
+static
+#endif
+f32 bug_scale;
+#ifndef PORT
+static
+#endif
+f32 bug_fade;
 s32 buglight_enable;
 AnimPacket BugAnim;
-static ushort bug_xrot;
-static ushort bug_yrot;
-static f32 bug_splratio;
+#ifndef PORT
+static
+#endif
+ushort bug_xrot;
+#ifndef PORT
+static
+#endif
+ushort bug_yrot;
+#ifndef PORT
+static
+#endif
+f32 bug_splratio;
 
 //NGC MATCH
 void InitBugAreas(void) {
@@ -135,17 +171,17 @@ void UpdateBugLight(struct creature_s *c) {
   s32 i;
   
   bug_fade = 0.0f;
-  if ((LBIT & 0x88100000) == 0) {
+  if ((PORT_W64(LBIT) & 0x88100000) == 0) {
     return;
   }
   if (((Level == 0x14) && (GemPath != 0)) || ((InBugArea((s32)(c->obj).RPos.iRAIL,(s32)(c->obj).RPos.iALONG,(c->obj).RPos.fALONG) != -1 &&
-      (((LBIT & 0x80100000) == 0 || (VEHICLECONTROL == 1)))))) {
+      (((PORT_W64(LBIT) & 0x80100000) == 0 || (VEHICLECONTROL == 1)))))) {
      f = BUGFADETIME;
   } else  {
         f = 0.0f;
   }
   buglight_ang[3] += qrand() / 0x40 * 5;
-  if ((LBIT & 0x80100000) != 0) {
+  if ((PORT_W64(LBIT) & 0x80100000) != 0) {
     if (mechlight_fade > f) {
       mechlight_fade -= 0.016666668f;
         if(mechlight_fade < f) {

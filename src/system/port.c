@@ -337,14 +337,28 @@ void SetupShaders(struct nugeomitem_s* geomitem) {
         return;
     }
     shader = (enum shadertypes_e)geomitem->hShader;
+#ifdef PORT /* debug: CWOC_GXTRACE_SCOPE traces the forced (glass) shader draws */
+    {
+        extern void port_gx_trace_scope(int on);
+        static int want = -2;
+        if (want == -2) want = getenv("CWOC_GXTRACE_SHADER") ? atoi(getenv("CWOC_GXTRACE_SHADER")) : 0x80;
+        port_gx_trace_scope(shader == want);
+    }
+#endif
     mtl = geomitem->geom->mtl;
     vtxtype = geomitem->geom->vtxtype;
     if (mtl != NULL) {
         num_bumplights = mtl->attrib.lighting;
     }
+#ifdef PORT
+    { extern void port_msub_begin(int k, int rate); port_msub_begin(13, 8); }
+#endif
     if (num_bumplights != 2) {
         NuLightSetStoredLights((s32)(geomitem->hdr).lights_index);
     }
+#ifdef PORT
+    { extern void port_msub_end(int k); port_msub_end(13); }
+#endif
     if ((shader != 0x80) && (vtxtype != Shaders[shader].vertshader)) {
         shader = NO_SHADER;
     }
@@ -362,6 +376,25 @@ void SetupShaders(struct nugeomitem_s* geomitem) {
         matWorld = *geomitem->mtx;
     }
 
+#ifdef PORT
+    /* PORT: the inverses, projections and transposes only feed the special
+     * shaders' constants; plain items (NO_SHADER, nearly all of them) only need
+     * the light matrices. Two 4x4 inverses per item cost ~1/3 of the material
+     * pass on the Vita with ~850 items a frame. */
+    NuMtxMulH(&matWorldView, &matWorld, &matView);
+    GS_LightViewMat = *(struct _GSMATRIX*) &matView;
+    GS_LightMat = *(struct _GSMATRIX*) &matWorldView;
+    if (shader != NO_SHADER) {
+        NuMtxInv(&invWorld, &matWorld);
+        NuMtxInv(&invWorldView, &matWorldView);
+        NuMtxMulH(&matWorldViewProj, &matWorldView, &matProj);
+        NuMtxMulH(&matViewProj, &matView, &matProj);
+        NuMtxTranspose(&matWorldViewProj, &matWorldViewProj);
+        NuMtxTranspose(&matViewProj, &matViewProj);
+        NuMtxTranspose(&matWorldView, &matWorldView);
+        NuMtxTranspose(&matWorld, &matWorld);
+    }
+#else
     NuMtxInv(&invWorld, &matWorld);
     NuMtxMulH(&matWorldView, &matWorld, &matView);
     NuMtxInv(&invWorldView, &matWorldView);
@@ -375,6 +408,7 @@ void SetupShaders(struct nugeomitem_s* geomitem) {
     NuMtxTranspose(&matViewProj, &matViewProj);
     NuMtxTranspose(&matWorldView, &matWorldView);
     NuMtxTranspose(&matWorld, &matWorld);
+#endif
     GS_SetLightingNone();
     currentshader = shader;
 
@@ -539,7 +573,11 @@ void SetupShaders(struct nugeomitem_s* geomitem) {
         case BLENDSKINGLASS2: // 18
             CV_WORLDVIEWPROJ = *(struct _GSMATRIX*) &matViewProj;
             CV_WORLDVIEW = *(struct _GSMATRIX*) &matWorld;
+#ifdef PORT /* CV_WORLDVIEWIT is a 3x4 matrix: copying 64 bytes ran into the next globals */
+            memcpy(&CV_WORLDVIEWIT, &invWorldView, sizeof(CV_WORLDVIEWIT));
+#else
             memcpy(&CV_WORLDVIEWIT, &invWorldView, sizeof(struct _GSMATRIX));
+#endif
             CV_CONSTANTS = *(struct _GS_VECTOR4*) makenuvec4(0.0f, 1.0f, 3.0f, 3.0f);
             CV_SHADER_PARAMS = *(struct _GS_VECTOR4*)makenuvec4(0.2f, 0.8f, refract, 0.5f);
             CV_SCREEN_PARAMS = *(struct _GS_VECTOR4*)makenuvec4(PHYSICAL_SCREEN_X - 1, PHYSICAL_SCREEN_Y - 1, 0.0f, 0.0f);

@@ -36,8 +36,14 @@ float FONT3D_JSCALEDX = 1.0f;
 float FONT3DSIZE = 1.0f;
 float FONT3DYMUL = 1.0f;
 
-static s16 rrri;
-static s16 rrrt;
+#ifndef PORT
+static
+#endif
+s16 rrri;
+#ifndef PORT
+static
+#endif
+s16 rrrt;
 
 //NGC MATCH
 s32 RemapAccentedCharacter(char* c) {
@@ -261,8 +267,16 @@ void InitFont3D(struct nugscn_s* gscn) {
     return;
 }
 
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern char j_bc[2][11];
+#else
 static char j_bc[2][11];
+#endif
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern char j_bd[2][41];
+#else
 static char j_bd[2][41];
+#endif
 
 //NGC MATCH
 s32 CombinationCharacterBD(char c0,char c1) {

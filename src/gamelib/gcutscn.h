@@ -113,7 +113,12 @@ struct instNUTRIGGERSYS_s {
     struct NUTRIGGERSYS_s *triggersys;
     struct instNUTRIGGER_s *itriggers;
     void *scenemanager;
+#ifdef PORT
+    int : 31; /* PORT: big-endian bit positions (fields reversed) */
     int is_disabled : 1;
+#else
+    int is_disabled : 1;
+#endif
 };
 
 struct instNUGCUTTRIGGERSYS_s {
@@ -303,6 +308,19 @@ struct instNUGCUTSCENE_s {
     struct NUGCUTSCENE_s *cutscene;
     struct nuvec_s centre;
     float maxdistsqr;
+#ifdef PORT
+    int : 22; /* PORT: big-endian bit positions (fields reversed) */
+    int been_updated_this_frame : 1;
+    int is_disabled : 1;
+    int is_visible : 1;
+    int checkmaxdist : 1;
+    int checkbboxclip : 1;
+    int has_mtx : 1;
+    int autostart : 1;
+    int looping : 1;
+    unsigned int is_playing : 1;
+    int played_first_frame : 1;
+#else
     int played_first_frame : 1;
     unsigned int is_playing : 1;
     int looping : 1;
@@ -313,6 +331,7 @@ struct instNUGCUTSCENE_s {
     int is_visible : 1;
     int is_disabled : 1;
     int been_updated_this_frame : 1;
+#endif
     float cframe;
     float rate;
     struct instNUGCUTCAMSYS_s *icameras;

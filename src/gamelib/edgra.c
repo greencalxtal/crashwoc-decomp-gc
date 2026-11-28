@@ -136,6 +136,9 @@ s32 edgraFileLoad(char *file) {
             GrassClumps[i].num = 0;
           }
           EdFileRead(&GrassClumps[i].centre,0xc);
+#ifdef PORT
+          port_swap32(&GrassClumps[i].centre, (0xc) / 4);
+#endif
           GrassClumps[i].radius = EdFileReadFloat();
           GrassClumps[i].wind = EdFileReadFloat();
           if (version > 1) {

@@ -57,11 +57,22 @@ struct objtab_s {
   struct objtab_obj_s obj;
 };
 
+#ifdef PORT /* layout from game.c / panel.c (8 bytes in the DOL) */
+struct plritem_s {
+    s16 count;
+    s16 draw;
+    s8 frame;
+    s8 wait;
+    u8 delay;
+    u8 item;
+};
+#else
 struct plritem_s {
   s32 draw;
   s32 count;
   s32 frame;
 };
+#endif
 
 extern struct AITYPE_s AIType[107];
 extern LevelAI AITab[96];
@@ -103,33 +114,118 @@ extern char crunchtime_phase4tab[8];
 
 static struct nuvec_s drain_wawa_pos;
 static s32 drain_wawa_ok;
-static u16 drain_wawa_xrot;
-static u16 drain_wawa_yrot;
-static u16 drain_ang[3];
-static CharacterModel *drain_wawa_model;
-static AnimPacket drain_wawa_anim;
+#ifndef PORT
+static
+#endif
+u16 drain_wawa_xrot;
+#ifndef PORT
+static
+#endif
+u16 drain_wawa_yrot;
+#ifndef PORT
+static
+#endif
+u16 drain_ang[3];
+#ifndef PORT
+static
+#endif
+CharacterModel *drain_wawa_model;
+#ifndef PORT
+static
+#endif
+AnimPacket drain_wawa_anim;
 
-static u32 crunchtime_attack_phase;
+#ifndef PORT
+static
+#endif
+u32 crunchtime_attack_phase;
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct nuvec_s crunchtime_arena_midpos;
+#else
 static struct nuvec_s crunchtime_arena_midpos;
-static struct nuvec_s space_ukapos;
-static u32 earth_attack_wait;
+#endif
+#ifndef PORT
+static
+#endif
+struct nuvec_s space_ukapos;
+#ifndef PORT
+static
+#endif
+u32 earth_attack_wait;
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct nuvec_s water_attack_pos[4];
+#else
 static struct nuvec_s water_attack_pos[4];
-static u32 water_attack_wait;
-static u32 water_last_chute;
-static struct nuvec_s fire_backpos[5];
-static struct nuvec_s fire_frontpos[5];
-static u32 fire_attack_wait;
+#endif
+#ifndef PORT
+static
+#endif
+u32 water_attack_wait;
+#ifndef PORT
+static
+#endif
+u32 water_last_chute;
+#ifndef PORT
+static
+#endif
+struct nuvec_s fire_backpos[5];
+#ifndef PORT
+static
+#endif
+struct nuvec_s fire_frontpos[5];
+#ifndef PORT
+static
+#endif
+u32 fire_attack_wait;
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct nuvec_s weather_srcpos[9];
+#else
 static struct nuvec_s weather_srcpos[9];
+#endif
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct nuvec_s weather_dstpos[9];
+#else
 static struct nuvec_s weather_dstpos[9];
-static u32 weather_attack_wait;
-static s32 crunch_vulnerable;
-static f32 SPACEUKAHACKY;
-static f32 SPACEUKADIST;
-static u16 spaceuka_angle[3];
-static f32 SPACEUKAFRAMEHACK;
-static struct nuvec_s space_buttonpos[4];
+#endif
+#ifndef PORT
+static
+#endif
+u32 weather_attack_wait;
+#ifndef PORT
+static
+#endif
+s32 crunch_vulnerable;
+#ifndef PORT
+static
+#endif
+f32 SPACEUKAHACKY;
+#ifndef PORT
+static
+#endif
+f32 SPACEUKADIST;
+#ifndef PORT
+static
+#endif
+u16 spaceuka_angle[3];
+#ifndef PORT
+static
+#endif
+f32 SPACEUKAFRAMEHACK;
+#ifndef PORT
+static
+#endif
+struct nuvec_s space_buttonpos[4];
+#ifdef PORT
+/* The AI command tables set and clear these through data pointers, which the
+ * port resolves to the DOL copies; C statics here would be separate variables
+ * (the punch flag stayed set after Crunch's first punch on Cortex). */
+extern s32 dol_803D3C14, dol_803D3C18;
+#define SpaceCrunch_Punch dol_803D3C14
+#define SpaceCortex_Back dol_803D3C18
+#else
 static s32 SpaceCrunch_Punch;
 static s32 SpaceCortex_Back;
+#endif
 
 float FindNearestCreature(struct nuvec_s *pos, s32 character, struct nuvec_s *dst);
 void SetNewMaskStuff(s32 Indx, struct nuvec_s *Centre, struct nuvec_s *Off,
@@ -369,7 +465,10 @@ void DrawDRAINDAMAGE(void)		//TODO
 }
 
 //NGC MATCH
-static s32 WaterCrunchFunction_Defeated(struct creature_s *c,struct nuvec_s *pos) {
+#ifndef PORT
+static
+#endif
+s32 WaterCrunchFunction_Defeated(struct creature_s *c,struct nuvec_s *pos) {
   boss_dead = (Game.hub[Hub].flags & 4) ? 2 : 1;
   return 1;
 }
@@ -727,7 +826,10 @@ void DrawCRUNCHTIME(void) {
 }
 
 //NGC MATCH
-static s32 SpaceCrunchFunction_NewPoint(struct creature_s *c,struct nuvec_s *pos) {
+#ifndef PORT
+static
+#endif
+s32 SpaceCrunchFunction_NewPoint(struct creature_s *c,struct nuvec_s *pos) {
   s32 i_old;
   s32 iVar4;
 
@@ -765,7 +867,10 @@ static s32 SpaceCrunchFunction_NewPoint(struct creature_s *c,struct nuvec_s *pos
 }
 
 //NGC MATCH
-static s32 SpaceCrunchFunction_NewCount(struct creature_s *c,struct nuvec_s *pos) {
+#ifndef PORT
+static
+#endif
+s32 SpaceCrunchFunction_NewCount(struct creature_s *c,struct nuvec_s *pos) {
   switch(crunchtime_attack_phase) {
       default:
       case 0:
@@ -785,7 +890,10 @@ static s32 SpaceCrunchFunction_NewCount(struct creature_s *c,struct nuvec_s *pos
 }
 
 //NGC MATCH
-static s32 SpaceCrunchFunction_AttackCortex(struct creature_s *c,struct nuvec_s *pos) {
+#ifndef PORT
+static
+#endif
+s32 SpaceCrunchFunction_AttackCortex(struct creature_s *c,struct nuvec_s *pos) {
   c->ai.i0 = 0;
   c->ai.newpos = *pos;
   c->obj.anim.newaction = 0x2c;
@@ -793,12 +901,18 @@ static s32 SpaceCrunchFunction_AttackCortex(struct creature_s *c,struct nuvec_s 
 }
 
 //NGC MATCH
-static s32 SpaceCrunchFunction_CheckCortexBack(struct creature_s *c,struct nuvec_s *pos) {
+#ifndef PORT
+static
+#endif
+s32 SpaceCrunchFunction_CheckCortexBack(struct creature_s *c,struct nuvec_s *pos) {
   return SpaceCortex_Back;
 }
 
 //NGC MATCH
-static s32 SpaceCrunchFunction_PunchCortex(struct creature_s *c,struct nuvec_s *pos) {
+#ifndef PORT
+static
+#endif
+s32 SpaceCrunchFunction_PunchCortex(struct creature_s *c,struct nuvec_s *pos) {
   FindNearestCreature(&(player->obj).pos,2,NULL);
   if (temp_creature_i != -1) {
     Character[temp_creature_i].obj.anim.newaction = 0x49;
@@ -818,7 +932,10 @@ s32 GetCurrentSpaceBossObjectives(void) {
 }
 
 //NGC MATCH
-static s32 SpaceCortexFunction_CheckPunch(struct creature_s *c,struct nuvec_s *pos) {
+#ifndef PORT
+static
+#endif
+s32 SpaceCortexFunction_CheckPunch(struct creature_s *c,struct nuvec_s *pos) {
   return SpaceCrunch_Punch;
 }
 
@@ -927,6 +1044,10 @@ float FindNearestCreature(struct nuvec_s *pos,s32 character,struct nuvec_s *dst)
 }
 
 //68% NGC
+#ifdef PORT
+static int port_ai_guard;
+void port_stub_hit(const char *name);
+#endif
 void MoveCreature(struct creature_s* c) {
     u16 uVar12;
     u16 old_hdg;
@@ -1015,12 +1136,23 @@ void MoveCreature(struct creature_s* c) {
             pos = AITab[c->i_aitab].pos;
             // sVar7 = AIType[unaff_r17].points;
             cVar3 = (u32)AIType[unaff_r17].points;
+#ifdef PORT
+            port_ai_guard = 0;
+#endif
             if (c->cmdcurr != NULL)
                 goto LAB_80005684;
             pcVar9 = c->cmdtable;
             do {
                 c->cmdcurr = pcVar9;
             LAB_80005684:
+#ifdef PORT
+                /* TODO(F4): MoveCreature's command interpreter is only partly
+                 * decompiled and can spin forever; bail out until it is redone. */
+                if (++port_ai_guard > 256) {
+                    port_stub_hit("MoveCreature: AI command loop guard");
+                    break;
+                }
+#endif
                 pcVar17 = player;
                 pcVar9 = c->cmdcurr;
                 bVar2 = 1;
@@ -2139,7 +2271,11 @@ void MoveCreature(struct creature_s* c) {
                     continue; //goto LAB_80005684;
                 }
                 
+#ifdef PORT /* the DOL follows gotos while cmd == 0x8c (condition was inverted) */
+                for (i = 0; c->cmdcurr->cmd == 0x8c; i++) {
+#else
                 for (i = 0; c->cmdcurr->cmd != 0x8c; i++) {
+#endif
                     c->cmdcurr = &c->cmdtable[FindAILabel(c->cmdtable, c->cmdcurr->i)];
                 }
                 if (i != 0) continue;

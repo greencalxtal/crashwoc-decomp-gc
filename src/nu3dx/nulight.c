@@ -53,6 +53,13 @@ void NuLightFog(float pnear,float pfar,u32 colour,s32 blur,s32 haze) {
   else {
     GS_SetupFog(0,0.0f,0.0f,0);
   }
+#ifdef PORT
+  { /* the game sets the level fog here every frame: derive the camera's
+     * fog-based far clip from it (port/src/game/port_hooks.c, nucamera.c) */
+    extern void port_fogclip_update(float pnear, float pfar);
+    port_fogclip_update(pnear, pfar);
+  }
+#endif
   return;
 }
 
@@ -92,8 +99,15 @@ void* NuLightCreate(void) {
     alloclight = freelight;
     id = alloclight;
     freelight = next;
+#ifdef PORT
+    /* the original also writes light[-1].last when a list is empty; on the
+       port that word is another global (currentlight1 on Vita) */
+    if (freelight >= 0) light[freelight].last = -1;
+    if (tempalloclight >= 0) light[tempalloclight].last = alloclight;
+#else
     light[freelight].last = -1;
     light[tempalloclight].last = alloclight;
+#endif
     light[alloclight].next = tempalloclight;
     memset(&light[id],0,100);
     NuMtxSetIdentity((struct Mtx *)&light[id].light.mtx);

@@ -129,8 +129,14 @@ s32 StartHGobjAnim(struct nuhspecial_s *obj);
 void DebrisEmitterOrientation(s32 key, short emitrotz, short emitroty);
 void LaunchObjects(void);
 
-static float gauntletFarOffset = 80.0f;
-static float gauntletWobble = 200.0f;
+#ifndef PORT
+static
+#endif
+float gauntletFarOffset = 80.0f;
+#ifndef PORT
+static
+#endif
+float gauntletWobble = 200.0f;
 
 struct rbclass_s rbclass[5];
 volatile ELEC H2OElec[22];
@@ -619,6 +625,18 @@ void JonExtraDraw(void) {
     s32 d;
     s32 col;
     struct nuvec_s vec;
+#ifdef PORT
+    { /* debug aid (CWOC_ARCTEST=1): an arc laser in front of the player every frame */
+        static int arct = -1;
+        if (arct < 0) arct = getenv("CWOC_ARCTEST") != NULL;
+        if (arct && player != NULL && Paused == 0) {
+            struct nuvec_s a = player->obj.pos, b = player->obj.pos, dir = {0.3f, 0.0f, 0.3f};
+            a.y += 0.5f; b.y += 3.0f; a.x -= 1.5f; b.x += 1.5f;
+            NuLgtArcLaser(0, &a, &b, &dir, 0.1f, 0.1f, 0.01f, 0.3f, 0x80FF7F3F);
+            NuLgtArcLaser(0, &a, &b, &dir, 0.4f, 0.3f, 0.001f, 0.3f, 0x80800040);
+        }
+    }
+#endif
 
     if (Level == 0x19) {
         switch (cmask) {
@@ -650,7 +668,11 @@ void JonExtraDraw(void) {
         vec.y += (NuTrigTable[(u16)(masky / 0x3c)] * 0.75f);
         vec.z = NuTrigTable[(u16)((maskx / 0x3c) + 0x4000)] * 3.0f + vec.z;
         if (i != -1) {
+#ifdef PORT /* via s32 like the PPC (negative angles) */
+            Draw3DCharacter(&vec, 0, (u16)(s32)(NuTrigTable[(u16)(maskrot / 0x3c)] * 8192.0f), 0, 1.0f, &CModel[i], -1, 1.0f, 0);
+#else
             Draw3DCharacter(&vec, 0, (u16)(NuTrigTable[(u16)(maskrot / 0x3c)] * 8192.0f), 0, 1.0f, &CModel[i], -1, 1.0f, 0);
+#endif
             vec.y += 0.2f;
             if (Paused == 0) {
                 AddVariableShotDebrisEffect(GDeb[d].i, &vec, 1, 0, 0);
@@ -698,7 +720,10 @@ void JonExtraDraw(void) {
 }
 
 //NGC MATCH
-static void DrawDeb3() {
+#ifndef PORT
+static
+#endif
+void DrawDeb3() {
   struct nuvec_s pos;
   struct deb3_s *deb;
   float r;

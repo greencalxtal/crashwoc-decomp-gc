@@ -21,6 +21,18 @@
 #ifndef GX_FOG_LIN
 #define GX_FOG_LIN 2
 #endif
+#ifndef GX_BM_NONE
+#define GX_BM_NONE 0
+#define GX_BM_BLEND 1
+#endif
+#ifndef GX_BL_ZERO
+#define GX_BL_ZERO 0
+#define GX_BL_ONE 1
+#define GX_BL_SRCCLR 2
+#endif
+#ifndef GX_LO_COPY
+#define GX_LO_COPY 3
+#endif
 #ifndef GX_PERSPECTIVE
 #define GX_PERSPECTIVE 0
 #endif
@@ -138,7 +150,7 @@ void GS_BeginScene(void) {
 }
 
 void GS_EndScene(void) {
-  //DEMODoneRender();
+  DEMODoneRender();
   return;
 }
 
@@ -154,9 +166,9 @@ s32 GS_Init(void) {
   GXInvalidateTexAll();
   GS_TexInit();
   col = GS_BgColour;
-  //GXSetCopyClear(&col,0xffffff); //-1
-  //GXCopyDisp(DEMOGetCurrentBuffer(), 1);
-  //rmp = DEMOGetRenderModeObj();
+  GXSetCopyClear(col,0xffffff);
+  GXCopyDisp(DEMOGetCurrentBuffer(), 1);
+  rmp = DEMOGetRenderModeObj();
   GS_ScreenWidth = (int)rmp->fbWidth;
   GS_ScreenHeight = (int)rmp->efbHeight;
   GS_InitVertexDescriptors();
@@ -167,8 +179,8 @@ s32 GS_Init(void) {
   GS_FrameBufferCopyPause.width = 0x140;
   GS_FrameBufferCopyPause.height = 0xe0;
   GS_FrameBufferCopyPause.data = NULL;
-  //CARDInit();
-  //GBA_Init();
+  CARDInit();
+  GBA_Init();
   GS_FrameBufferCopySize = GXGetTexBufferSize(GS_FrameBufferCopyPause.width,GS_FrameBufferCopyPause.height,4,0,0);
   GS_FrameBufferCopyPause.data = (u8 *)malloc(GS_FrameBufferCopySize);
   if (GS_FrameBufferCopyPause.data == NULL) {
@@ -213,7 +225,7 @@ void GS_RenderClearBlack(void) {
 
 //NGC MATCH
 void GS_SetOrthMatrix(void) {
-  //DEMOSetupScrnSpc(GS_ScreenWidth,GS_ScreenHeight,100.0f);
+  DEMOSetupScrnSpc(GS_ScreenWidth,GS_ScreenHeight,100.0f);
   return;
 }
 
@@ -317,10 +329,18 @@ void GS_SetupFog(s32 type,float startz,float endz,u32 colour) {
     float farz;
     struct _GXColor fogcolour;
 
+#ifdef PORT
+    /* byte 0/3 of the big-endian word: use shifts on little-endian */
+    fogcolour.a = colour >> 24;
+    fogcolour.r = colour >> 16;
+    fogcolour.g = colour >> 8;
+    fogcolour.b = colour;
+#else
     fogcolour.a = ((u8*)&colour)[0];
     fogcolour.r = colour >> 16;
     fogcolour.g = colour >> 8;
     fogcolour.b = ((u8*)&colour)[3];
+#endif
     
     nearz = 0.3f;
     farz = 1000.0f;
@@ -338,7 +358,9 @@ void GS_SetRenderState(s32 state,s32 data) {
 
 //NGC MATCH
 void GS_SetZCompare(int enable,int upd,enum _GXCompare mode) {
+#ifndef PORT /* debug text nothing reads; thousands of sprintf calls per frame */
   sprintf(GS_CommandBuffer,"ZCMP En %d Up %d Mo %d\n",enable,upd,mode);
+#endif
   if (GS_ZCompareMode != mode) {
     GS_ZCompareMode = mode;
   }
@@ -349,17 +371,19 @@ void GS_SetZCompare(int enable,int upd,enum _GXCompare mode) {
     GS_ZCmpEnable = enable;
   }
   if (GS_Parallax != 0) {
-    //GXSetZMode(0,GX_NEVER,0);
+    GXSetZMode(0,GX_NEVER,0);
   }
   else {
-    //GXSetZMode(GS_ZCmpEnable,GS_ZCompareMode,GS_ZCmpUpdate);
+    GXSetZMode(GS_ZCmpEnable,GS_ZCompareMode,GS_ZCmpUpdate);
   }
   return;
 }
 
 //NGC MATCH
 void GS_SetBlendSrc(s32 enable,s32 src,s32 dest) {
+#ifndef PORT /* debug text nothing reads; thousands of sprintf calls per frame */
   sprintf(GS_CommandBuffer,"BLEND En %d Sr %d Ds %d\n",enable,src,dest);
+#endif
   if (GS_BlendEnable != enable) {
     GS_BlendEnable = enable;
   }
@@ -370,17 +394,17 @@ void GS_SetBlendSrc(s32 enable,s32 src,s32 dest) {
     GS_BlendDest = dest;
   }
   if (GS_BlendEnable == 1) {
-    //GXSetBlendMode(GX_BM_BLEND,GS_BlendSrc,GS_BlendDest,GX_LO_COPY);
+    GXSetBlendMode(GX_BM_BLEND,GS_BlendSrc,GS_BlendDest,GX_LO_COPY);
   }
   else {
-    //GXSetBlendMode(GX_BM_NONE,GX_BL_ONE,GX_BL_ZERO,GX_LO_COPY);
+    GXSetBlendMode(GX_BM_NONE,GX_BL_ONE,GX_BL_ZERO,GX_LO_COPY);
   }
   return;
 }
 
 //NGC MATCH
 void GS_SetBlendSrc2(s32 enable,s32 src,s32 dest) {
-  //GXSetBlendMode(GX_BM_BLEND,GX_BL_SRCCLR,GX_BL_SRCCLR,GX_LO_COPY);
+  GXSetBlendMode(GX_BM_BLEND,GX_BL_SRCCLR,GX_BL_SRCCLR,GX_LO_COPY);
   return;
 }
 
@@ -390,7 +414,12 @@ void GS_SetProjectionMatrix(struct _GSMATRIX *pMatrix) {
     float mMtx[4][3]; // 0x48(r1)
 
     memcpy(GS_MatProjection, pMatrix, sizeof(float[4][4]));
+#ifdef PORT /* widescreen mode: a wider horizontal field of view (port_video.c) */
+    { extern float port_wide_factor(void);
+    C_MTXPerspective((float **)pMtx,40.0f,1.428571f * port_wide_factor(),0.3f,1000.0f); }
+#else
     C_MTXPerspective((float **)pMtx,40.0f,1.428571f,0.3f,1000.0f);
+#endif
     GXSetProjection((float **)pMtx,GX_PERSPECTIVE);
     return;
 }
@@ -449,6 +478,62 @@ void GS_LoadWorldMatrixIdentity(void) {
 }
 
 //NGC MATCH
+#if defined(PORT) && defined(__ARM_NEON)
+#include <arm_neon.h>
+/* PORT: once per drawn model. The GX matrix is rows 1-3 of
+ * MatReorder(world * view), i.e. columns 1, 2 and -3 of the product: computed
+ * straight from the columns of the world matrix with NEON, with the products
+ * and sums in MatMult's order (same rounding: identical matrix), without the
+ * copies, the scalar 4x4 product and the reorder. */
+void GS_SetWorldMatrix(struct _GSMATRIX *pMatrix) {
+  float M[3][4];
+  const float *v = (const float *)&GS_MatView;
+  float32x4x4_t c;
+
+  memcpy(GS_MatWorld, pMatrix, sizeof(float[4][4]));
+  c = vld4q_f32((const float *)GS_MatWorld); /* c.val[k] = column k+1 */
+#define WCOL(j) vmlaq_n_f32(vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(c.val[0], v[0 + (j)]), c.val[1], v[4 + (j)]), \
+                                        c.val[2], v[8 + (j)]), c.val[3], v[12 + (j)])
+  vst1q_f32(M[0], WCOL(0));
+  vst1q_f32(M[1], WCOL(1));
+  vst1q_f32(M[2], vnegq_f32(WCOL(2)));
+#undef WCOL
+  GXLoadPosMtxImm(&M,0);
+  GXSetCurrentMtx(0);
+  GS_WorldMatIsIdentity = 0;
+  return;
+}
+
+/* startup check (port_gx_init): the fused matrix against MatMult + MatReorder */
+int port_gs_mtx_selftest(void) {
+  unsigned x = 777u;
+  int t, i, j, bad = 0;
+  float view[4][4];
+  memcpy(view, GS_MatView, sizeof(view));
+  for (t = 0; t < 2000; t++) {
+    struct _GSMATRIX w, ref;
+    float M[3][4], *pw = (float *)&w, *pv = (float *)GS_MatView;
+    const float *v;
+    float32x4x4_t c;
+    for (i = 0; i < 16; i++) {
+      x = x * 1664525u + 1013904223u; pw[i] = ((float)(int)(x >> 8) / 8388608.0f - 1.0f) * (float)(1 + (x & 7) * 37);
+      x = x * 1664525u + 1013904223u; pv[i] = ((float)(int)(x >> 8) / 8388608.0f - 1.0f) * (float)(1 + (x & 7) * 37);
+    }
+    ref = w;
+    MatMult(&ref, (struct _GSMATRIX *)GS_MatView);
+    MatReorder(&ref);
+    v = (const float *)GS_MatView;
+    c = vld4q_f32((const float *)&w);
+    vst1q_f32(M[0], vmlaq_n_f32(vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(c.val[0], v[0]), c.val[1], v[4]), c.val[2], v[8]), c.val[3], v[12]));
+    vst1q_f32(M[1], vmlaq_n_f32(vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(c.val[0], v[1]), c.val[1], v[5]), c.val[2], v[9]), c.val[3], v[13]));
+    vst1q_f32(M[2], vnegq_f32(vmlaq_n_f32(vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(c.val[0], v[2]), c.val[1], v[6]), c.val[2], v[10]), c.val[3], v[14])));
+    for (j = 0; j < 12; j++)
+      if (memcmp(&M[j / 4][j % 4], (float *)&ref + j, 4)) { bad++; break; }
+  }
+  memcpy(GS_MatView, view, sizeof(view));
+  return bad;
+}
+#else
 void GS_SetWorldMatrix(struct _GSMATRIX *pMatrix) {
   struct _GSMATRIX local_48;
 
@@ -460,6 +545,7 @@ void GS_SetWorldMatrix(struct _GSMATRIX *pMatrix) {
   GS_WorldMatIsIdentity = 0;
   return;
 }
+#endif
 
 void GS_CopyTextureFromFB(void) {
     return;

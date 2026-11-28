@@ -13,6 +13,11 @@ struct numtl_s * CreateAlphaBlendTexture256_32(char *fname,s32 uvmode,s32 alpha,
   
   balls = (char *)malloc_x(0x40000);
   NuFileLoadBuffer(fname,balls,0x40000);
+#ifdef PORT
+  /* 32-bit ARGB pixels stored as big-endian words (GS_TexSwizzleRGB5A3
+     reads them as u32): particles and drop shadows */
+  port_swap32(balls, 0x40000 / 4);
+#endif
   tex.type = NUTEX_RGBA32;
   tex.bits = balls;
   tex.width = 0x100;
@@ -48,6 +53,11 @@ struct numtl_s * CreateAlphaBlendTexture64(char *fname,s32 uvmode,s32 alpha,s32 
   
   balls = (char *)malloc_x(0x4000);
   NuFileLoadBuffer(fname,balls,0x4000);
+#ifdef PORT
+  /* 32-bit ARGB pixels stored as big-endian words (GS_TexSwizzleRGB5A3
+     reads them as u32): particles and drop shadows */
+  port_swap32(balls, 0x4000 / 4);
+#endif
   tex.type = NUTEX_RGBA32;
   tex.bits = balls;
   tex.width = 0x40;

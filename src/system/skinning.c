@@ -19,6 +19,22 @@ void SkinnedShader(int VertexCount,short *pIndexData)
     short *IndexPtr;
     int i;
     struct _GS_VERTEXNORM *outputvert;
+#ifdef PORT
+    extern int port_gs_skin_fused(void);
+    /* fused skin + transform, one per referenced vertex (gx_gl.c) */
+    if (port_gs_skin_fused()) {
+        extern s32 port_gs_tskin_desc(u32 *constcol);
+        u32 shadowcol = 0;
+        s32 lit = port_gs_tskin_desc(&shadowcol);
+        extern void port_gs_skin_draw(int n, const short *idx, const void *srcverts, const void *blendsrc,
+                                      const float *skinmtx, float one, int lit, u32 constcol);
+        if (VertexCount > MaxSkinVerts) MaxSkinVerts = VertexCount;
+        SkinLights = 1;
+        port_gs_skin_draw(VertexCount, pIndexData, GS_SkinVertexSource, NULL, (const float *)CV_SKINMTX, c_one, lit, shadowcol);
+        SkinLights = 0;
+        return;
+    }
+#endif
 
     outputvert = (struct _GS_VERTEXNORM *)TVertices;
     DBTimerStart(0x1b);
@@ -55,6 +71,22 @@ void SkinnedShaderBlend(int param_1,short *param_2)
   short *IndexPtr;
   int i;
   struct _GS_VERTEXNORM* outputvert;
+#ifdef PORT
+    extern int port_gs_skin_fused(void);
+    /* fused skin + transform, one per referenced vertex (gx_gl.c) */
+    if (port_gs_skin_fused()) {
+        extern s32 port_gs_tskin_desc(u32 *constcol);
+        u32 shadowcol = 0;
+        s32 lit = port_gs_tskin_desc(&shadowcol);
+        extern void port_gs_skin_draw(int n, const short *idx, const void *srcverts, const void *blendsrc,
+                                      const float *skinmtx, float one, int lit, u32 constcol);
+        if (param_1 > MaxSkinVerts) MaxSkinVerts = param_1;
+        SkinLights = 1;
+        port_gs_skin_draw(param_1, param_2, GS_SkinVertexSource, GS_BlendSource, (const float *)CV_SKINMTX, c_one, lit, shadowcol);
+        SkinLights = 0;
+        return;
+    }
+#endif
 
   outputvert = (struct _GS_VERTEXNORM*)TVertices;
   DBTimerStart(0x1c);

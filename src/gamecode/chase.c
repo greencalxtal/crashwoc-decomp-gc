@@ -187,7 +187,9 @@ s32 NuRndrGScnObj(struct nugobj_s *gobj, struct numtx_s *wm);
 s32 NuSpecialFind(struct nugscn_s *scene, struct nuhspecial_s *special, char *name);
 void SetLights(struct nucolour3_s *vCOL0,struct nuvec_s *vDIR0,struct nucolour3_s *vCOL1,struct nuvec_s *vDIR1, struct nucolour3_s *vCOL2,struct nuvec_s *vDIR2,struct nuvec_s *vAMB);
 void SetLevelLights(void);
+#ifndef PORT
 void AddAnimDebris(struct CharacterModel *model,struct numtx_s *mtx,s32 action,float time,struct numtx_s *rotmtx);
+#endif
 
 struct gdeb_s {
     s32 i;
@@ -816,9 +818,20 @@ void UpdateCrateBallsOfFireDoors(void) {
         if (FurtherBEHIND(best_cRPos->iRAIL, best_cRPos->iALONG, best_cRPos->fALONG, 2, 0x14, 0.5f) != 0) {
             strcpy(txt, "00000000");
         } else if (FurtherBEHIND(best_cRPos->iRAIL, best_cRPos->iALONG, best_cRPos->fALONG, 2, 0x21, 0.5f) != 0) {
-            strcpy(txt, "00001111");
-        } else {
+#ifdef PORT
+            /* PORT: the GameCube code picks "11110000" here (door1-4 = the open iris that closes
+             * behind Crash) and "00001111" below (door25-28 = the closed door the next fireball
+             * blows open); the decomp had them swapped, so a closed door hid Crash on approach */
             strcpy(txt, "11110000");
+#else
+            strcpy(txt, "00001111");
+#endif
+        } else {
+#ifdef PORT
+            strcpy(txt, "00001111");
+#else
+            strcpy(txt, "11110000");
+#endif
         }
 
         for (i = 0; i < 8; i++) {

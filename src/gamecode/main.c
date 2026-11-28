@@ -1,5 +1,9 @@
 #include "../nu.h"
 #include "gamecode/main.h"
+#ifdef PORT
+int port_skip_intro(void);
+int port_skip_logos(void);
+#endif
 /*
   8004f584 0000bc 8004f584  4 InitTexAnimScripts 	Global
   8004f640 000168 8004f640  4 SetTexAnimSignals 	Global
@@ -45,10 +49,17 @@ s32 superbuffersize;
 union variptr_u superbuffer_reset_base;
 struct nugscn_s* font3d_scene;
 struct nuscene_s* font3d_scene2;
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern struct txanmlist texanimscripts[24];
+#else
 static struct txanmlist texanimscripts[24];
+#endif
 char texanimbuff[32768];
 u32 texanimbits;
-static struct numtl_s* fade_mtl;
+#ifndef PORT
+static
+#endif
+struct numtl_s* fade_mtl;
 int fade_rate;
 int fadeval;
 int fadehack;
@@ -98,15 +109,28 @@ extern volatile s32 crash_loaded;
 void ResetCheckpoint(s32 iRAIL, s32 iALONG, float fALONG, struct nuvec_s *pos);
 
 
+#ifdef PORT
+/* The GameCube's 0x5BAE14-byte super buffer is too small for some levels in
+   the port (western.ter is read past its end with no size limit, which
+   corrupted the heap). There is RAM to spare: add 16 MB. */
+#define PORT_SUPERBUFFER_SIZE (0x5bae14 + 0x1000000)
+#endif
+
 //NGC MATCH
 void ResetSuperBuffer(void) {
   if (superbuffersize != (double)0x4156eb851eb851ec) {
     if (superbuffer_base.voidptr != NULL) {
       NuMemFree(superbuffer_base.voidptr);
     }
+#ifdef PORT
+    superbuffer_base.voidptr = NuMemAlloc(PORT_SUPERBUFFER_SIZE);
+
+    superbuffersize = PORT_SUPERBUFFER_SIZE;
+#else
     superbuffer_base.voidptr = NuMemAlloc(0x5bae14);
 
     superbuffersize = 0x5bae14;
+#endif
     superbuffer_reset_base = superbuffer_base;
     superbuffer_end.voidptr = (superbuffer_base.voidptr + superbuffersize);
     if (superbuffer_base.voidptr == NULL) {
@@ -123,10 +147,17 @@ void ResetSuperBuffer2(void) {
         if (superbuffer_base.voidptr != NULL) {
             NuMemFree(superbuffer_base.voidptr);
         }
+#ifdef PORT
+        superbuffer_base.voidptr = NuMemAlloc(PORT_SUPERBUFFER_SIZE);
+        superbuffersize = PORT_SUPERBUFFER_SIZE;
+        superbuffer_reset_base = superbuffer_base;
+        superbuffer_end.intaddr = superbuffer_base.intaddr + PORT_SUPERBUFFER_SIZE;
+#else
         superbuffer_base.voidptr = NuMemAlloc(0x5bae14);
         superbuffersize = 0x5bae14;
         superbuffer_reset_base = superbuffer_base;
         superbuffer_end.intaddr = (superbuffer_base.intaddr + 6008340.48);
+#endif
         if (superbuffer_base.voidptr == NULL) {
             NuErrorProlog("C:/source/crashwoc/code/gamecode/main.c",0x5e2)
             ("unable to allocate super buffer");
@@ -150,7 +181,7 @@ void InitTexAnimScripts(void)	//PS2
     memset(texanimbuff, 0, sizeof(texanimbuff));
 
     while( list->path != NULL ) {
-        if ((list->levbits & LBIT) != 0){
+        if ((PORT_W64(list->levbits) & PORT_W64(LBIT)) != 0){
             prog = NuTexAnimProgReadScript(&ptr, list->path);
             if (prog == NULL) {
                 NuDebugMsgProlog(".\\main.c", 0x4ed);
@@ -406,12 +437,12 @@ void InitWorld(void) {
                 world_scene[4] = world_scene2[4]->gscene;
             }
         }
-        if ((LBIT & 0x400000) != 0) {
+        if ((PORT_W64(LBIT) & 0x400000) != 0) {
             world_scene2[2] = NuSceneReader(&superbuffer_ptr, &superbuffer_end, "stuff\\redbits.nus");
             if (world_scene2[2] != NULL) {
                 world_scene[2] = world_scene2[2]->gscene;
             }
-        } else if ((LBIT & 0x00000005a031894d) != 0) {
+        } else if ((PORT_W64(LBIT) & 0x00000005a031894d) != 0) {
             world_scene2[2] = NuSceneReader(&superbuffer_ptr, &superbuffer_end, "stuff\\jeepbits.nus");
             if (world_scene2[2] != NULL) {
                 world_scene[2] = world_scene2[2]->gscene;
@@ -567,7 +598,7 @@ void LoadLevel(void) {
     }
     InitTexAnimScripts();
     InitCreatureModels();
-    if ((LBIT & 0x200000a1) != 0) {
+    if ((PORT_W64(LBIT) & 0x200000a1) != 0) {
         InitClouds(&superbuffer_ptr, &superbuffer_end);
     }
     if ((LDATA->flags & 0x40) != 0) {
@@ -703,7 +734,7 @@ void DoInput(void) {
          (((new_level == -1 && (fadeval == 0)) && ((GameMode != 1 && (cutmovie == -1)))))) {
         if ((((Paused == 0) && (Cursor.menu == -1)) && ((PLAYERCOUNT == 0 || (((player->obj).finished == 0 &&
               (((Level != 0x25 || !(tumble_time < tumble_duration)) || (last_hub == -1)))))))) &&
-           (((LBIT & 0x3e00000) == 0 || (boss_dead != 2)))) {
+           (((PORT_W64(LBIT) & 0x3e00000) == 0 || (boss_dead != 2)))) {
           PauseGame();
           sfx = 0x36;
         }
@@ -740,6 +771,10 @@ void DoInput(void) {
 
 //NGC MATCH
 void TBCODESTART(s32 i,char *txt) {
+#ifdef PORT
+  tbslotBegin(app_tbset, 20 + (i & 3)); /* every tick, for the port profile */
+  return;
+#endif
   if (((FRAME == 0) && (i_tb_code == i)) && (strlen(txt) < 0x10)) {
     strcpy(tbtxt[8],txt);
     tbslotBegin(app_tbset,8);
@@ -749,6 +784,10 @@ void TBCODESTART(s32 i,char *txt) {
 
 //NGC MATCH
 void TBCODEEND(s32 i) {
+#ifdef PORT
+  tbslotEnd(app_tbset, 20 + (i & 3));
+  return;
+#endif
   if ((FRAME == 0) && (i_tb_code == i)) {
     tbslotEnd(app_tbset,8);
   }
@@ -757,6 +796,10 @@ void TBCODEEND(s32 i) {
 
 //NGC MATCH
 void TBDRAWSTART(s32 i,char *txt) {
+#ifdef PORT
+  tbslotBegin(app_tbset, 24 + (i & 7));
+  return;
+#endif
   if ((i_tb_draw == i) && (strlen(txt) < 0x10)) {
     strcpy(tbtxt[0xb],txt);
     tbslotBegin(app_tbset,0xb);
@@ -766,6 +809,10 @@ void TBDRAWSTART(s32 i,char *txt) {
 
 //NGC MATCH
 void TBDRAWEND(s32 i) {
+#ifdef PORT
+  tbslotEnd(app_tbset, 24 + (i & 7));
+  return;
+#endif
   if (i_tb_draw == i) {
     tbslotEnd(app_tbset,0xb);
   }
@@ -856,7 +903,7 @@ void SetLevel(void) {
   s32 farclip;
 
   LDATA = &LData[Level];
-  LBIT = (u64)1 << Level;
+  LBIT = PORT_W64((u64)1 << Level);
   if (pNuCam != NULL) {
     farclip = LDATA->farclip;
     if ((u32)farclip > 9) {
@@ -865,6 +912,19 @@ void SetLevel(void) {
     else {
      pNuCam->farclip = 1000.0f;
     }
+#ifdef PORT
+    {
+      /* PORT: the bonus castle (27 c\cast_bug) opens on a straight corridor with
+       * farclip 1000 and no fog: ~105k vertices a frame, 9 fps on the Vita.
+       * Geometry past ~120 units is other rooms hidden behind walls, so cap
+       * only the camera (LDATA->farclip still drives AI and crate ranges). */
+      extern float port_farclip_cap(int level);
+      float cap = port_farclip_cap(Level);
+      if ((cap > 0.0f) && (pNuCam->farclip > cap)) {
+        pNuCam->farclip = cap;
+      }
+    }
+#endif
   }
   AIVISRANGE = 25.0f;
   return;
@@ -1313,11 +1373,20 @@ s32 force_menu;
 s32 frameout;
 long frameout_count;
 s32 just_continued;
-static s32 number_of_times_played;
+#ifndef PORT
+static
+#endif
+s32 number_of_times_played;
 float AtmosphericPressureHackedZ;
 float snowflake_scale;
-static s32 level_clearcolour;
-static s32 level_fogcolour;
+#ifndef PORT
+static
+#endif
+s32 level_clearcolour;
+#ifndef PORT
+static
+#endif
+s32 level_fogcolour;
 s32 GLASSPLAYER;
 s32 BLUR;
 s32 NODEBRIS;
@@ -1460,6 +1529,9 @@ int main(s32 argc,char **argv) {
   NuRndrInitEx(0x200000);
   NuLightInit();
   pNuCam = NuCameraCreate();
+#ifdef PORT
+  if (!port_skip_logos())
+#endif
   firstscreens();
   Pad[0] = NuPs2OpenPad(0,0);
   Pad[1] = NuPs2OpenPad(1,0);
@@ -1483,6 +1555,9 @@ LAB_80051ba4:
     NewMenu(&Cursor,-1,-1,-1);
     Demo = 0;
     cutmovie = 0;
+#ifdef PORT
+    if (port_skip_intro()) cutmovie = -1; /* title/intro cut movie not ported yet */
+#endif
     Level = 0x25;
   }
   SetLevel();
@@ -1953,7 +2028,7 @@ LAB_80051ba4:
           if ((LDATA->flags & 1) != 0) {
             if (((((plr->used != 0) && (plr->obj.mask != NULL)) &&
                  (plr->obj.mask->active != 0)) && ((LDATA->flags & 0xe00) == 0)) &&
-               (((VEHICLECONTROL != 1 || ((LBIT & 0x0000000105042000) == 0)) &&
+               (((VEHICLECONTROL != 1 || ((PORT_W64(LBIT) & 0x0000000105042000) == 0)) &&
                 ((Cursor.menu != 0x24 && (advice_wait == 0)))))) {
               DrawMask(plr->obj.mask);
             }
@@ -1997,7 +2072,7 @@ LAB_80051ba4:
         tbslotEnd(app_tbset,0xe);
         tbslotBegin(app_tbset,2);
         NuRndrBeginScene(1);
-        if ((((LBIT & 0x200000a1) != 0) && (cut_on != 0)) ||
+        if ((((PORT_W64(LBIT) & 0x200000a1) != 0) && (cut_on != 0)) ||
            ((Level == 7) && (player->obj.RPos.iALONG > 0x66) && (player->obj.RPos.iALONG < 0x92)))
         {
           if ((Level == 5) && (player->obj.RPos.iALONG > 0x6d) && (player->obj.RPos.iALONG < 0x79))
@@ -2051,7 +2126,7 @@ LAB_80051ba4:
         }
         if ((((((LDATA->flags & 1) != 0) && (plr->used != 0)) && ((plr->obj.mask != NULL &&
               ((plr->obj.mask->active != 0 && ((LDATA->flags & 0xe00) == 0)))))) &&
-            ((VEHICLECONTROL != 1 || ((LBIT & 0x0000000105042000) == 0)))) &&
+            ((VEHICLECONTROL != 1 || ((PORT_W64(LBIT) & 0x0000000105042000) == 0)))) &&
            ((Cursor.menu == 0x24 || (advice_wait != 0)))) {
           DrawMask(plr->obj.mask);
         }

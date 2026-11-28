@@ -21,7 +21,12 @@ void NuWindInit(void) {
 struct nuwindgrp_s* NuWindAllocateGrp(void) {
   if (NuWindGCount < 0x40) {
       NuWindGCount++;
+#ifdef PORT
+      /* the DOL indexes from ropemat+0x18 == &NuWindGroup[-1] (post-increment slot) */
+      return &NuWindGroup[NuWindGCount - 1];
+#else
       return &NuWindGroup[NuWindGCount]; //(NuWindGCount * 0xa) + &ropemat._12
+#endif
   }
   return 0;
 }

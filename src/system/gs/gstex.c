@@ -21,16 +21,23 @@ void GXSetNumTevStages(unsigned char nStages);
 void GXSetTevOrder(enum _GXTevStageID stage, enum _GXTexCoordID coord, enum _GXTexMapID map, enum _GXChannelID color);
 void GXSetTevOp(enum _GXTevStageID id, int mode);
 void GXSetTevColorIn(GXTevStageID stage, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d);
+void GXSetTevAlphaIn(GXTevStageID stage, int a, int b, int c, int d);
 void GXSetTevColorOp(int stage, int tevop, int tevbias, int tevscale, int clamp, int regid);
 void GXSetTevAlphaOp(int stage, int tevop, int tevbias, int tevscale, int clamp, int regid);
 void GXSetTexCoordGen2(int dst_coord, int func, int src_param, int mtx, int normalize, int postmtx);
 
 static unsigned int GS_TexInitFlag;
 unsigned int GS_TexAllocs;
-static unsigned int GS_NumTextures;
+#ifndef PORT
+static
+#endif
+unsigned int GS_NumTextures;
 s32 TexStages[4];
 s32 iss3cmp;
-static struct _GS_TEXTURE* GS_TexList;
+#ifndef PORT
+static
+#endif
+struct _GS_TEXTURE* GS_TexList;
 enum _GXTexWrapMode GS_TexWrapMode_t [4];
 enum _GXTexWrapMode GS_TexWrapMode_s [4];
 s32 ShadowBodge = GX_TEVSTAGE0;
@@ -155,6 +162,16 @@ void GS_TexSwizzleRGB5A3(s32 nWidth,s32 nHeight,s32 *TxtBuf,char *DstBuf) {
     return;
 }
 
+#ifdef PORT
+static void *port_cmpr_alloc(u32 size, u32 w, u32 h) {
+    void *malloc(); void *memset();
+    u32 need = ((w + 7) / 8) * ((h + 7) / 8) * 32;
+    char *p = (char *)malloc(need > size ? need : size);
+    if (p != NULL && need > size)
+        memset(p + size, 0, need - size);
+    return p;
+}
+#endif
 //NGC MATCH
 void GS_TexCreateNU(enum nutextype_e Format,u32 width,u32 height,u8 *bits,u32 MipLevels,u32 RTFlag, s32 theirid) {
     void *malloc();
@@ -164,7 +181,11 @@ void GS_TexCreateNU(enum nutextype_e Format,u32 width,u32 height,u8 *bits,u32 Mi
 
     pTex = GS_TexList;
     if (iss3cmp != 0) {
+#ifdef PORT /* GX reads whole 8x8 CMPR tiles: never less than w x h needs */
+        newbits = (char *)port_cmpr_alloc(iss3cmp, width, height);
+#else
         newbits = (char *)malloc(iss3cmp);
+#endif
         GS_TexAllocs = GS_TexAllocs + iss3cmp;
         memcpy(newbits,(char *)(bits + 0xc),iss3cmp);
         DCFlushRange(newbits,iss3cmp);
@@ -182,7 +203,11 @@ void GS_TexCreateNU(enum nutextype_e Format,u32 width,u32 height,u8 *bits,u32 Mi
             }
         }
     } else if (Format == 0x80) {
+#ifdef PORT /* GX reads whole 8x8 CMPR tiles: never less than w x h needs */
+        newbits = (char *)port_cmpr_alloc(MipLevels, width, height);
+#else
         newbits = (char *)malloc(MipLevels);
+#endif
         GS_TexAllocs = GS_TexAllocs + MipLevels;
         memcpy(newbits,bits,MipLevels);
         DCFlushRange(newbits,MipLevels);
@@ -296,6 +321,7 @@ void DCFlushRange(s32 arg0, u32 arg1) {
 
 */
 
+#ifndef PORT /* the native port provides GXInitTexObj in port/src/gx_gl.c */
 void GXInitTexObj(struct _GXTexObj * obj, void* image_ptr, u16 width, u16 height, enum _GXTexFmt texFormat, enum _GXTexWrapMode wrapModeS, enum _GXTexWrapMode wrapModeT, char mipmap)
 {
    return;
@@ -380,6 +406,7 @@ switchD_800fa714_caseD_7:
   return;
    */
 }
+#endif
 
 //MATCH NGC
 void GS_ChangeTextureStates(int id) {
@@ -466,10 +493,41 @@ void GS_TexSelect(enum _GXTevStageID stage,s32 NUID) {
     if (stage == GX_TEVSTAGE0) {
       iVar1 = 5;
     }
+#ifdef PORT
+    GXSetTevAlphaIn(stage,7,4,iVar1,7); /* the DOL calls GXSetTevAlphaIn here */
+#else
     GXSetTevColorIn(stage,7,4,iVar1,7);
+#endif
     GXSetTevAlphaOp(stage,0,0,0,1,0);
     if (NUID - 0x270eU > 1) {
     NUID--;
+#ifdef PORT
+    /* PORT: the linear search over every texture (76-byte entries) cost
+     * 0.4-0.9 ms a frame of the game thread (it runs on every material
+     * change). Remember where each id was found; an entry is used only
+     * while it still holds that id, otherwise the search runs as before. */
+    {
+      static int cache_id[4096], cache_ix[4096], on = -1;
+      int h = NUID & 4095;
+      int ix = cache_ix[h];
+      if (on < 0) on = !(getenv("CWOC_TEXCACHE") && getenv("CWOC_TEXCACHE")[0] == '0'); /* 0: search every time */
+      if (on && cache_id[h] == NUID + 1 && (u32)ix < (u32)GS_NumTextures && GS_TexList[ix].NUID == NUID) {
+        pTex = &GS_TexList[ix];
+        GXInitTexObjWrapMode(&pTex->Tex,GS_TexWrapMode_s[stage],GS_TexWrapMode_t[stage]);
+        GXLoadTexObj(&pTex->Tex,stage);
+        return;
+      }
+      for(i = 0; (u32)i < (u32)GS_NumTextures; i++, pTex++) {
+        if (pTex->NUID == NUID) {
+          cache_id[h] = NUID + 1;
+          cache_ix[h] = i;
+          GXInitTexObjWrapMode(&pTex->Tex,GS_TexWrapMode_s[stage],GS_TexWrapMode_t[stage]);
+          GXLoadTexObj(&pTex->Tex,stage);
+          return;
+        }
+      }
+    }
+#else
     for(i = 0; i < GS_NumTextures; i++, pTex++) {
           if (pTex->NUID == NUID) {
             GXInitTexObjWrapMode(&pTex->Tex,GS_TexWrapMode_s[stage],GS_TexWrapMode_t[stage]);
@@ -477,6 +535,7 @@ void GS_TexSelect(enum _GXTevStageID stage,s32 NUID) {
             return;
           }
     }
+#endif
       
       DisplayErrorAndLockup("C:/source/crashwoc/code/system/gc/gstex.c",0x281,"GS_TexSelect2");
       GXLoadTexObj(&GS_TexList->Tex,stage);

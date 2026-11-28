@@ -914,6 +914,9 @@ s32 edobjFileLoadObjects(char *file) {
                     ObjectPath[i].particle_rate[j] = EdFileReadInt();
                     ObjectPath[i].particle_switch[j] = EdFileReadInt();
                     EdFileRead(&ObjectPath[i].particle_offset[j],0xc);
+#ifdef PORT
+                    port_swap32(&ObjectPath[i].particle_offset[j], (0xc) / 4);
+#endif
                     if (version > 0xc) {
                       ObjectPath[i].particle_emitrotz[j] = EdFileReadShort();
                       ObjectPath[i].particle_emitroty[j] = EdFileReadShort();
@@ -928,6 +931,9 @@ s32 edobjFileLoadObjects(char *file) {
                     EdFileReadInt();
                     EdFileReadInt();
                     EdFileRead(&dummyvec,0xc);
+#ifdef PORT
+                    port_swap32(&dummyvec, (0xc) / 4);
+#endif
                     if (version > 0xc) {
                       EdFileReadShort();
                       EdFileReadShort();
@@ -957,9 +963,15 @@ s32 edobjFileLoadObjects(char *file) {
           ObjectPath[i].usedtime = 0;
           for(j = 0; j < ObjectPath[i].usedway; j++) {
               EdFileRead(&ObjectPath[i].waypoint[j],0xc);
+#ifdef PORT
+              port_swap32(&ObjectPath[i].waypoint[j], (0xc) / 4);
+#endif
               ObjectPath[i].waypoint_speed[j] = EdFileReadFloat();
               if (version > 2) {
                 EdFileRead(&ObjectPath[i].waypoint_rot[j],0xc);
+#ifdef PORT
+                port_swap32(&ObjectPath[i].waypoint_rot[j], (0xc) / 4);
+#endif
               }
               else {
                 memset(&ObjectPath[i].waypoint_rot[j],0,0xc);
@@ -979,9 +991,15 @@ s32 edobjFileLoadObjects(char *file) {
           }
           for(j = 0; j < dummyreads; j++) {
               EdFileRead(&dummyvec,0xc);
+#ifdef PORT
+              port_swap32(&dummyvec, (0xc) / 4);
+#endif
               EdFileReadFloat();
               if (2 < version) {
                 EdFileRead(&dummyvec,0xc);
+#ifdef PORT
+                port_swap32(&dummyvec, (0xc) / 4);
+#endif
               }
               if (3 < version) {
                 EdFileReadInt();
@@ -1000,12 +1018,18 @@ s32 edobjFileLoadObjects(char *file) {
                 ObjectPath[i].sound_type[j] = EdFileReadInt();
                 ObjectPath[i].sound_time[j] = EdFileReadFloat();
                 EdFileRead(&ObjectPath[i].sound_offset[j],0xc);
+#ifdef PORT
+                port_swap32(&ObjectPath[i].sound_offset[j], (0xc) / 4);
+#endif
             }
             for(j = 0; j < dummyreads; j++) {
                 EdFileRead(dummyname,0x10);
                 EdFileReadInt();
                 EdFileReadFloat();
                 EdFileRead(&dummyvec,0xc);
+#ifdef PORT
+                port_swap32(&dummyvec, (0xc) / 4);
+#endif
             }
           }
           else if (version == 10) {
@@ -1014,11 +1038,17 @@ s32 edobjFileLoadObjects(char *file) {
                 ObjectPath[i].sound_type[j] = 1;
                 ObjectPath[i].sound_time[j] = EdFileReadFloat();
                 EdFileRead(&ObjectPath[i].sound_offset[j],0xc);
+#ifdef PORT
+                port_swap32(&ObjectPath[i].sound_offset[j], (0xc) / 4);
+#endif
             }
             for(j = 0; j < dummyreads; j++) {
                 EdFileReadFloat();
                 EdFileReadFloat();
                 EdFileRead(&dummyvec,0xc);
+#ifdef PORT
+                port_swap32(&dummyvec, (0xc) / 4);
+#endif
             }
           }
           if (version > 0xb) {

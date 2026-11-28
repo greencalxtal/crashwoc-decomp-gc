@@ -548,7 +548,7 @@ do_fade:
 
     if (ChaseActive() != -1) goto fade_50;
     if (Level == 0x17) goto fade_50;
-    if (LBIT & 0x03E00000ULL) goto fade_25;
+    if (PORT_W64(LBIT) & 0x03E00000ULL) goto fade_25;
     if (Level == 9) goto fade_50;
     if (Level == 3) goto fade_50;
     goto check_vehicle;

@@ -4,6 +4,13 @@
 #include <string.h>
 
 #include "../numath/nuquat.h"
+#ifdef PORT
+/* float arguments: must be prototyped for ARM/x86 calling conventions */
+struct nuanimdata_s; struct nuanimdata2_s; struct nuanimtime_s;
+void NuAnimDataCalcTime(struct nuanimdata_s *animdata, float time, struct nuanimtime_s *atime);
+void NuAnimData2CalcTime(struct nuanimdata2_s *animdata, float time, struct nuanimtime_s *atime);
+#endif
+
 
 extern const struct numtx_s numtx_identity;
 extern s32 set_cutscenecammtx;
@@ -20,14 +27,32 @@ NuCutScnCharacterRndr NuCutSceneCharacterRender;
 NuCutScnFindCharacters NuCutSceneFindCharacters;
 NuCutScnRigidCollisionCheckFn NuCutSceneRigidCollisionCheck;
 
-static s32 do_cameras = 1;
-static s32 do_rigids = 1;
-static s32 do_chars = 1;
-static s32 do_locator = 1;
+#ifndef PORT
+static
+#endif
+s32 do_cameras = 1;
+#ifndef PORT
+static
+#endif
+s32 do_rigids = 1;
+#ifndef PORT
+static
+#endif
+s32 do_chars = 1;
+#ifndef PORT
+static
+#endif
+s32 do_locator = 1;
 
-static void instNuGCutSceneUpdate(struct instNUGCUTSCENE_s *icutscene, s32 paused);
+#ifndef PORT
+static
+#endif
+void instNuGCutSceneUpdate(struct instNUGCUTSCENE_s *icutscene, s32 paused);
 static void instNuGCutSceneRender(struct instNUGCUTSCENE_s *icutscene);
-static void instNuGCutSceneStart(struct instNUGCUTSCENE_s *icutscene);
+#ifndef PORT
+static
+#endif
+void instNuGCutSceneStart(struct instNUGCUTSCENE_s *icutscene);
 static void instNuGCutSceneEnd(struct instNUGCUTSCENE_s *icutscene);
 static void NuGCutCamsSysFixPtrs(struct NUGCUTSCENE_s *cutscene, s32 address_offset);
 static void NuGCutLocatorSysFixPtrs(struct NUGCUTSCENE_s *cutscene, s32 address_offset);
@@ -35,11 +60,20 @@ static void NuGCutRigidSysFixPtrs(struct NUGCUTSCENE_s *cutscene, s32 address_of
 static void NuGCutCharSysFixPtrs(struct NUGCUTSCENE_s *cutscene, s32 address_offset);
 static void NuGCutTriggerSysFixPtrs(struct NUGCUTSCENE_s *cutscene, s32 address_offset);
 static void instNuGCutSceneCalculateCentre(struct instNUGCUTSCENE_s *icutscene, struct numtx_s *mtx);
-static void NuGCutLocatorSysFixUp(struct NUGCUTLOCATORSYS_s *locatorsys);
-static void NuGCutRigidSysFixUp(struct NUGCUTSCENE_s *cutscene, struct nugscn_s *scene);
+#ifndef PORT
+static
+#endif
+void NuGCutLocatorSysFixUp(struct NUGCUTLOCATORSYS_s *locatorsys);
+#ifndef PORT
+static
+#endif
+void NuGCutRigidSysFixUp(struct NUGCUTSCENE_s *cutscene, struct nugscn_s *scene);
 static void NuGCutCharSysFixUp(struct NUGCUTSCENE_s *cutscene);
 static void NuGCutTriggerSysFixUp(struct NUGCUTSCENE_s *cutscene, struct NUTRIGGERSYS_s *triggersys);
-static void instNuGCutDebrisLocatorUpdate(struct NUGCUTLOCATORSYS_s *locatorsys, struct instNUGCUTLOCATOR_s *ilocator, struct NUGCUTLOCATOR_s *locator, float current_frame, struct numtx_s *wm);
+#ifndef PORT
+static
+#endif
+void instNuGCutDebrisLocatorUpdate(struct NUGCUTLOCATORSYS_s *locatorsys, struct instNUGCUTLOCATOR_s *ilocator, struct NUGCUTLOCATOR_s *locator, float current_frame, struct numtx_s *wm);
 void instNuGCutLocatorUpdate(struct instNUGCUTSCENE_s *icutscene, struct NUGCUTLOCATORSYS_s *locatorsys, struct instNUGCUTLOCATOR_s *ilocator, struct NUGCUTLOCATOR_s *locator, float current_frame, struct numtx_s *wm);
 struct instNUGCUTCAMSYS_s *instNuCGutCamSysCreate(struct NUGCUTCAMSYS_s *cameras, union variptr_u *buff);
 void instNuGCutCamSysStart(struct instNUGCUTCAMSYS_s *icamsys, struct NUGCUTCAMSYS_s *camsys);
@@ -48,13 +82,22 @@ static struct instNUGCUTRIGIDSYS_s *instNuCGutRigidSysCreate(struct NUGCUTSCENE_
 static struct instNUGCUTCHARSYS_s *instNuCGutCharSysCreate(struct NUGCUTSCENE_s *cutscene, union variptr_u *buff);
 struct instNUGCUTTRIGGERSYS_s *instNuCGutTriggerSysCreate(struct NUGCUTSCENE_s *cutscene, struct instNUTRIGGERSYS_s *itriggersys, union variptr_u *buff);
 static void instNuGCutLocatorSysStart(struct instNUGCUTLOCATORSYS_s *ilocatorsys, struct NUGCUTLOCATORSYS_s *locatorsys);
-static void instNuGCutRigidSysStart(struct instNUGCUTRIGIDSYS_s *irigidsys, struct NUGCUTRIGIDSYS_s *rigidsys);
+#ifndef PORT
+static
+#endif
+void instNuGCutRigidSysStart(struct instNUGCUTRIGIDSYS_s *irigidsys, struct NUGCUTRIGIDSYS_s *rigidsys);
 void instNuGCutCharSysRender(struct instNUGCUTSCENE_s *icutscene, float current_frame);
 void instNuGCutTriggerSysUpdate(struct instNUGCUTSCENE_s *icutscene, float current_frame);
 static void instNuGCutTriggerSysStart(struct instNUGCUTSCENE_s *icutscene);
-static int StateAnimEvaluate(struct NUSTATEANIM_s *stateanim, u8 *lastix, u8 *newstate, float frame);
+#ifndef PORT
+static
+#endif
+int StateAnimEvaluate(struct NUSTATEANIM_s *stateanim, u8 *lastix, u8 *newstate, float frame);
 static struct NUSTATEANIM_s *StateAnimFixPtrs(struct NUSTATEANIM_s *sanim, s32 address_offset);
-static void NuGCutRigidCalcMtx(struct NUGCUTRIGID_s *rigid, float current_frame, struct numtx_s *mtx);
+#ifndef PORT
+static
+#endif
+void NuGCutRigidCalcMtx(struct NUGCUTRIGID_s *rigid, float current_frame, struct numtx_s *mtx);
 
 //#define ALIGN_ADDRESS(addr, al) (((u32)(addr) + ((u32)al - 1)) & ~((u32)al - 1))
 #define ASSIGN_IF_SET(a, b) a = (a == NULL) ? NULL : b
@@ -117,6 +160,181 @@ void NuGCutSceneSysRender(void)
 }
 
 
+#ifdef PORT
+/* Byte-swap a .cut memory image (NUGCUTSCENE_s graph) in place, following the
+ * same pointers as the *FixPtrs functions below. Stored pointers are addresses
+ * in the original layout: 'delta' maps them into the buffer. Bit masks of the
+ * anim curves are read byte by byte and stay as they are. */
+#define PORT_CUT_PTR(v) ((v) ? (void *)((s32)(v) + delta) : NULL)
+#define PORT_S32(f) port_swap32(&(f), 1)
+#define PORT_S16(f) port_swap16(&(f), 1)
+
+static void port_swap_cut_stateanim(struct NUSTATEANIM_s *sa, s32 delta) {
+    if (sa == NULL || !port_visit_once(sa)) return;
+    port_swap32(sa, 3);
+    if (sa->frames != NULL && port_visit_once(PORT_CUT_PTR(sa->frames)))
+        port_swap32(PORT_CUT_PTR(sa->frames), sa->nchanges);
+}
+
+static int port_popcount32(const u8 *m) {
+    return __builtin_popcount(m[0]) + __builtin_popcount(m[1]) + __builtin_popcount(m[2]) + __builtin_popcount(m[3]);
+}
+
+static void port_swap_cut_animdata2(struct nuanimdata2_s *ad, s32 delta) {
+    s32 k, c, total;
+    struct nuanimcurve2_s *curves;
+    char *flags;
+    if (ad == NULL || !port_visit_once(ad)) return;
+    PORT_S32(ad->endframe);
+    PORT_S16(ad->nnodes);
+    PORT_S16(ad->ncurves);
+    PORT_S16(ad->nchunks);
+    PORT_S16(ad->pad);
+    PORT_S32(ad->curves);
+    PORT_S32(ad->curveflags);
+    PORT_S32(ad->curvesetflags);
+    if (ad->curves == NULL) return;
+    curves = PORT_CUT_PTR(ad->curves);
+    flags = PORT_CUT_PTR(ad->curveflags);
+    total = ad->nnodes * ad->ncurves;
+    if (!port_visit_once(curves)) return;
+    port_swap32(curves, total);
+    if (flags == NULL) return;
+    for (k = 0; k < total; k++) {
+        struct nuanimcurvedata_s *cd;
+        u8 *mask;
+        u16 *ixs;
+        s32 nkeys = 0;
+        if (flags[k] == 0 || curves[k].data.curvedata == NULL) continue;
+        cd = PORT_CUT_PTR(curves[k].data.curvedata);
+        if (!port_visit_once(cd)) continue;
+        port_swap32(cd, 3);
+        mask = PORT_CUT_PTR(cd->mask);
+        ixs = PORT_CUT_PTR(cd->key_ixs);
+        if (ixs != NULL && port_visit_once(ixs)) port_swap16(ixs, ad->nchunks);
+        if (mask == NULL || ixs == NULL || cd->key_array == NULL) continue;
+        for (c = 0; c < ad->nchunks; c++) {
+            s32 n = ixs[c] + port_popcount32(mask + c * 4);
+            if (n > nkeys) nkeys = n;
+        }
+        if (!port_visit_once(PORT_CUT_PTR(cd->key_array))) continue;
+        switch (flags[k]) {
+        case NUANIMKEYTYPE_BIG: port_swap32(PORT_CUT_PTR(cd->key_array), nkeys * 4); break;
+        case NUANIMKEYTYPE_INTEGER: port_swap32(PORT_CUT_PTR(cd->key_array), nkeys * 2); break;
+        case NUANIMKEYTYPE_SMALL: port_swap16(PORT_CUT_PTR(cd->key_array), nkeys * 2); break;
+        default: break;
+        }
+    }
+}
+
+static void port_swap_cut_locator(struct NUGCUTLOCATOR_s *loc, s32 delta) {
+    if (!port_visit_once(loc)) return;
+    port_swap32(&loc->mtx, 16);
+    port_swap32(&loc->pivot, 3);
+    PORT_S32(loc->rate);
+    PORT_S32(loc->anim);
+    PORT_S32(loc->direction);
+    PORT_S32(loc->param1);
+    PORT_S32(loc->param2);
+    port_swap_cut_animdata2(PORT_CUT_PTR(loc->anim), delta);
+}
+
+static void port_swap_cutscene_image(struct NUGCUTSCENE_s *cs) {
+    s32 delta, i;
+    port_swap32(cs, 10);
+    delta = (s32)cs - cs->address_offset;
+    port_visit_reset();
+    if (cs->bbox != NULL) port_swap32(PORT_CUT_PTR(cs->bbox), 6);
+    if (cs->cameras != NULL) {
+        struct NUGCUTCAMSYS_s *cam = PORT_CUT_PTR(cs->cameras);
+        PORT_S32(cam->ncutcams);
+        PORT_S32(cam->cutcams);
+        PORT_S32(cam->camanim);
+        PORT_S32(cam->camchanges);
+        if (cam->cutcams != NULL) {
+            struct NUGCUTCAM_s *cc = PORT_CUT_PTR(cam->cutcams);
+            for (i = 0; i < (s32)cam->ncutcams; i++) port_swap32(&cc[i].mtx, 16);
+        }
+        port_swap_cut_animdata2(PORT_CUT_PTR(cam->camanim), delta);
+        port_swap_cut_stateanim(PORT_CUT_PTR(cam->camchanges), delta);
+    }
+    if (cs->locators != NULL) {
+        struct NUGCUTLOCATORSYS_s *ls = PORT_CUT_PTR(cs->locators);
+        PORT_S32(ls->locators);
+        PORT_S32(ls->locator_types);
+        if (ls->locators != NULL) {
+            struct NUGCUTLOCATOR_s *l = PORT_CUT_PTR(ls->locators);
+            for (i = 0; i < ls->nlocators; i++) port_swap_cut_locator(&l[i], delta);
+        }
+        if (ls->locator_types != NULL) {
+            struct NUGCUTLOCATORTYPE_s *t = PORT_CUT_PTR(ls->locator_types);
+            for (i = 0; i < ls->ntypes; i++) {
+                PORT_S32(t[i].name);
+                PORT_S16(t[i].ix);
+            }
+        }
+    }
+    if (cs->rigids != NULL) {
+        struct NUGCUTRIGIDSYS_s *rs = PORT_CUT_PTR(cs->rigids);
+        PORT_S32(rs->rigids);
+        PORT_S16(rs->nrigids);
+        if (rs->rigids != NULL) {
+            struct NUGCUTRIGID_s *r = PORT_CUT_PTR(rs->rigids);
+            for (i = 0; i < rs->nrigids; i++) {
+                port_swap32(&r[i].mtx, 16);
+                PORT_S32(r[i].name);
+                PORT_S32(r[i].special.scene);
+                PORT_S32(r[i].special.special);
+                PORT_S32(r[i].anim);
+                PORT_S32(r[i].visibiltyanim);
+                PORT_S32(r[i].locators);
+                port_swap_cut_animdata2(PORT_CUT_PTR(r[i].anim), delta);
+                port_swap_cut_stateanim(PORT_CUT_PTR(r[i].visibiltyanim), delta);
+            }
+        }
+    }
+    if (cs->chars != NULL) {
+        struct NUGCUTCHARSYS_s *chs = PORT_CUT_PTR(cs->chars);
+        PORT_S32(chs->chars);
+        PORT_S16(chs->nchars);
+        if (chs->chars != NULL) {
+            struct NUGCUTCHAR_s *ch = PORT_CUT_PTR(chs->chars);
+            for (i = 0; i < chs->nchars; i++) {
+                port_swap32(&ch[i].mtx, 16);
+                PORT_S32(ch[i].name);
+                PORT_S32(ch[i].char_anim);
+                PORT_S32(ch[i].joint_anim);
+                PORT_S32(ch[i].face_anim);
+                PORT_S32(ch[i].character);
+                PORT_S32(ch[i].locators);
+                PORT_S32(ch[i].animrate);
+                port_swap_cut_animdata2(PORT_CUT_PTR(ch[i].char_anim), delta);
+                port_swap_cut_animdata2(PORT_CUT_PTR(ch[i].joint_anim), delta);
+                port_swap_cut_animdata2(PORT_CUT_PTR(ch[i].face_anim), delta);
+            }
+        }
+    }
+    if (cs->triggersys != NULL) {
+        struct NUGCUTTRIGGERSYS_s *ts = PORT_CUT_PTR(cs->triggersys);
+        PORT_S32(ts->ntriggers);
+        PORT_S32(ts->triggers);
+        if (ts->triggers != NULL) {
+            struct NUGCUTTRIGGER_s *t = PORT_CUT_PTR(ts->triggers);
+            for (i = 0; i < ts->ntriggers; i++) {
+                PORT_S16(t[i].ix);
+                PORT_S16(t[i].pad);
+                PORT_S32(t[i].triggername);
+                PORT_S32(t[i].enableflag1anim);
+                port_swap_cut_stateanim(PORT_CUT_PTR(t[i].enableflag1anim), delta);
+            }
+        }
+    }
+}
+#undef PORT_S16
+#undef PORT_S32
+#undef PORT_CUT_PTR
+#endif
+
 //PS2
 struct NUGCUTSCENE_s * NuGCutSceneLoad(char *fname,union variptr_u *buff,union variptr_u *endbuff)
 {
@@ -132,6 +350,9 @@ struct NUGCUTSCENE_s * NuGCutSceneLoad(char *fname,union variptr_u *buff,union v
     
     cutscene = (struct NUGCUTSCENE_s *)buff->voidptr;
     buff->voidptr = (void *)((s32)&cutscene->version + fsize);
+#ifdef PORT
+    if (fsize != 0) port_swap_cutscene_image(cutscene);
+#endif
     if (cutscene->version != 1) {
         NuErrorProlog("..\\nu2.ps2\\gamelib\\gcutscn.c", 0x14e)
             ("Out of date version of cutscene <%s>, you have version <%d>", fname, cutscene->version);
@@ -211,7 +432,14 @@ struct instNUGCUTSCENE_s *instNuGCutSceneCreate (struct NUGCUTSCENE_s *cutscene,
         active_cutscene_instances = icutscene;
         icutscene->cutscene = cutscene;
         if (name != NULL) {
+#ifdef PORT
+            /* names are up to 16 chars: the GameCube's terminator lands in mtx */
+            size_t n = strlen(name);
+            memcpy(icutscene->name, name, n < 16 ? n + 1 : 16);
+            if (n >= 16) ((char *)&icutscene->mtx)[0] = 0;
+#else
             sprintf(icutscene->name, name);
+#endif
         }
         
         if (cutscene->cameras != NULL) {
@@ -263,7 +491,10 @@ void instNuGCutSceneDestroy(struct instNUGCUTSCENE_s *icutscene)
 }
 
 //PS2
-static void instNuGCutSceneStart(struct instNUGCUTSCENE_s* icutscene)
+#ifndef PORT
+static
+#endif
+void instNuGCutSceneStart(struct instNUGCUTSCENE_s* icutscene)
 {
     icutscene->cframe = 1.0f;
     
@@ -541,7 +772,10 @@ static void instNuGCutCamSysUpdate(struct instNUGCUTSCENE_s *icutscene, float cu
 }
 
 //PS2 MATCH
-static void instNuGCutSceneUpdate(struct instNUGCUTSCENE_s *icutscene,s32 paused)
+#ifndef PORT
+static
+#endif
+void instNuGCutSceneUpdate(struct instNUGCUTSCENE_s *icutscene,s32 paused)
 {
     /*
     NUGCUTSCENE_s* cutscene; //
@@ -932,7 +1166,10 @@ static s32 LookupLocatorFn(char* name)
 }
 
 //PS2
-static void NuGCutLocatorSysFixUp(struct NUGCUTLOCATORSYS_s *locatorsys) 
+#ifndef PORT
+static
+#endif
+void NuGCutLocatorSysFixUp(struct NUGCUTLOCATORSYS_s *locatorsys)
 {
   u32 i;
   struct NUGCUTLOCATORTYPE_s *loctype;
@@ -1009,7 +1246,10 @@ void CalculateLocatorDirection(enum locdir ldir, struct numtx_s* mtx, struct nuv
 }
 
 //NGC MATCH
-static void instNuGCutDebrisLocatorUpdate(struct NUGCUTLOCATORSYS_s* locatorsys, struct instNUGCUTLOCATOR_s* ilocator, struct NUGCUTLOCATOR_s* locator, float current_frame, struct numtx_s* wm) {
+#ifndef PORT
+static
+#endif
+void instNuGCutDebrisLocatorUpdate(struct NUGCUTLOCATORSYS_s* locatorsys, struct instNUGCUTLOCATOR_s* ilocator, struct NUGCUTLOCATOR_s* locator, float current_frame, struct numtx_s* wm) {
 
     struct numtx_s mtx;
     float rate;
@@ -1103,7 +1343,10 @@ static void NuGCutRigidSysFixPtrs(struct NUGCUTSCENE_s* cutscene, s32 address_of
 }
 
 //PS2
-static void NuGCutRigidSysFixUp(struct NUGCUTSCENE_s *cutscene,struct nugscn_s *scene)
+#ifndef PORT
+static
+#endif
+void NuGCutRigidSysFixUp(struct NUGCUTSCENE_s *cutscene,struct nugscn_s *scene)
 {
     struct NUGCUTRIGIDSYS_s *rigidsys;
     struct NUGCUTLOCATORSYS_s *locator;
@@ -1187,7 +1430,10 @@ instNuCGutRigidSysCreate(struct NUGCUTSCENE_s *cutscene,struct nugscn_s *gscene,
 
 
 //PS2 Match
-static void NuGCutRigidCalcMtx(struct NUGCUTRIGID_s* rigid, float current_frame, struct numtx_s* mtx) 
+#ifndef PORT
+static
+#endif
+void NuGCutRigidCalcMtx(struct NUGCUTRIGID_s* rigid, float current_frame, struct numtx_s* mtx)
 {
   struct nuanimcurve2_s *curves;
   struct nuanimtime_s atime;
@@ -1241,7 +1487,10 @@ static void NuGCutRigidCalcMtx(struct NUGCUTRIGID_s* rigid, float current_frame,
 }
 
 //PS2
-static void instNuGCutRigidSysStart(struct instNUGCUTRIGIDSYS_s *irigidsys,struct NUGCUTRIGIDSYS_s *rigidsys)
+#ifndef PORT
+static
+#endif
+void instNuGCutRigidSysStart(struct instNUGCUTRIGIDSYS_s *irigidsys,struct NUGCUTRIGIDSYS_s *rigidsys)
 {
   u32 i;
     
@@ -1705,7 +1954,10 @@ static void instNuGCutTriggerSysStart(struct instNUGCUTSCENE_s *icutscene)
 }
 
 //PS2
-static int StateAnimEvaluate(struct NUSTATEANIM_s* stateanim, u8* lastix, u8* newstate, float frame)
+#ifndef PORT
+static
+#endif
+int StateAnimEvaluate(struct NUSTATEANIM_s* stateanim, u8* lastix, u8* newstate, float frame)
 {
     s32 statechanged;
     u8 ix;

@@ -28,7 +28,9 @@ struct NUHGOBJ_s* NuHGobjLoad(char* file) {
     }
     else
     {
+#ifndef PORT /* callers pass string literals; lowering them is not needed by the port */
         strlwr(file);
+#endif
     }
 
     return hgobj;
@@ -206,9 +208,21 @@ static void ReadNuIFFHGobjSet(s32 fh, struct NUHGOBJ_s* hgobj) {
         for (i = 0; i < hgobj->num_joints; i++) {
             NuFileRead(fh, &hgobj->joints[i].flags, sizeof(char));
             NuFileRead(fh, &hgobj->T[i], sizeof(struct numtx_s));
+#ifdef PORT
+            port_swap32(&hgobj->T[i], (sizeof(struct numtx_s)) / 4);
+#endif
             NuFileRead(fh, &hgobj->INV_WT[i], sizeof(struct numtx_s));
+#ifdef PORT
+            port_swap32(&hgobj->INV_WT[i], (sizeof(struct numtx_s)) / 4);
+#endif
             NuFileRead(fh, &hgobj->joints[i].orient, sizeof(struct numtx_s));
+#ifdef PORT
+            port_swap32(&hgobj->joints[i].orient, (sizeof(struct numtx_s)) / 4);
+#endif
             NuFileRead(fh, &hgobj->joints[i].locator_offset, sizeof(struct nuvec_s));
+#ifdef PORT
+            port_swap32(&hgobj->joints[i].locator_offset, (sizeof(struct nuvec_s)) / 4);
+#endif
             hgobj->joints[i].parent_ix = NuFileReadChar(fh);
             str_ix = NuFileReadInt(fh);
             if (str_ix != 0) {
@@ -267,6 +281,9 @@ static void ReadNuIFFHGobjSet(s32 fh, struct NUHGOBJ_s* hgobj) {
             for (i = 0; i < hgobj->num_points_of_interest; i++) {
                 hgobj->points_of_interest[i].parent_joint_ix = NuFileReadChar(fh);
                 NuFileRead(fh, &hgobj->points_of_interest[i].offset, sizeof(struct numtx_s));
+#ifdef PORT
+                port_swap32(&hgobj->points_of_interest[i].offset, (sizeof(struct numtx_s)) / 4);
+#endif
                 str_ix = NuFileReadInt(fh);
                 if (str_ix != 0) {
                     hgobj->points_of_interest[i].name = &hgobj->string_table[str_ix-1];
@@ -295,6 +312,9 @@ static void ReadNuIFFHGobjSet(s32 fh, struct NUHGOBJ_s* hgobj) {
                         NuErrorProlog("C:/source/crashwoc/code/nu3dx/nuhgobj.c",0x289)("failed to alloc shadow ellipsoids");
                     }
                     NuFileRead(fh, shadow_data->ellipsoids, bytes);
+#ifdef PORT
+                    port_swap32(shadow_data->ellipsoids, (bytes) / 4);
+#endif
                 }
                 shadow_data->ncylinders = NuFileReadChar(fh);
                 if (shadow_data->ncylinders != 0) {
@@ -304,6 +324,9 @@ static void ReadNuIFFHGobjSet(s32 fh, struct NUHGOBJ_s* hgobj) {
                         NuErrorProlog("C:/source/crashwoc/code/nu3dx/nuhgobj.c", 0x294)("failed to alloc shadow cylinders");
                     }
                     NuFileRead(fh, shadow_data->cylinders, bytes);
+#ifdef PORT
+                    port_swap32(shadow_data->cylinders, (bytes) / 4);
+#endif
                 }
                 shadow_data->nshadow_meshes = NuFileReadChar(fh);
                 if (shadow_data->nshadow_meshes != 0) {
@@ -317,10 +340,16 @@ static void ReadNuIFFHGobjSet(s32 fh, struct NUHGOBJ_s* hgobj) {
                         bytes = NuFileReadInt(fh) * sizeof(struct nuvec4_s);
                         shadow_data->shadow_meshes[j].normals = NuMemAlloc(bytes);
                         NuFileRead(fh, shadow_data->shadow_meshes[j].normals, bytes);
+#ifdef PORT
+                        port_swap32(shadow_data->shadow_meshes[j].normals, (bytes) / 4);
+#endif
 
                         bytes = NuFileReadInt(fh) * sizeof(struct nuvec4_s);
                         shadow_data->shadow_meshes[j].verts = NuMemAlloc(bytes);
                         NuFileRead(fh, shadow_data->shadow_meshes[j].verts, bytes);
+#ifdef PORT
+                        port_swap32(shadow_data->shadow_meshes[j].verts, (bytes) / 4);
+#endif
                     }
                 }
                 shadow_data->joint = NuFileReadChar(fh);

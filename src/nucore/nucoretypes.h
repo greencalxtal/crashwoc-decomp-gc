@@ -33,7 +33,13 @@ struct nudatinfo_s
 	s32 foffset;
 	s32 flen;
 	s32 uplen;
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+	s32 : 31; /* PORT: pad so the value matches the big-endian bit positions */
 	s32 ppack : 1; // Offset: 0xC, Bit Offset: 0, Bit Size: 1
+#else
+	s32 ppack : 1; // Offset: 0xC, Bit Offset: 0, Bit Size: 1
+#endif
 };
 
 // Size: 0x8

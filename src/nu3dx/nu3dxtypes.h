@@ -177,6 +177,23 @@ struct nusystex_s
 struct numtlattrib_s
 {
     //struct {
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+	unsigned int uvmode : 1; // Offset: 0x0, Bit Offset: 31, Bit Size: 1
+	unsigned int afail : 2; // Offset: 0x0, Bit Offset: 29, Bit Size: 2
+	unsigned int aref : 8; // Offset: 0x0, Bit Offset: 21, Bit Size: 8
+	unsigned int atst : 3; // Offset: 0x0, Bit Offset: 18, Bit Size: 3
+	unsigned int fill : 1; // Offset: 0x0, Bit Offset: 17, Bit Size: 1
+	unsigned int colour : 1; // Offset: 0x0, Bit Offset: 16, Bit Size: 1
+	unsigned int lighting : 2; // Offset: 0x0, Bit Offset: 14, Bit Size: 2
+	unsigned int zmode : 2; // Offset: 0x0, Bit Offset: 12, Bit Size: 2
+	unsigned int cull : 2; // Offset: 0x0, Bit Offset: 10, Bit Size: 2
+	unsigned int vtc : 2; // Offset: 0x0, Bit Offset: 8, Bit Size: 2
+	unsigned int utc : 2; // Offset: 0x0, Bit Offset: 6, Bit Size: 2
+	unsigned int fx : 2; // Offset: 0x0, Bit Offset: 4, Bit Size: 2
+	unsigned int filter : 2; // Offset: 0x0, Bit Offset: 2, Bit Size: 2
+	unsigned int alpha : 2; // Offset: 0x0, Bit Offset: 0, Bit Size: 2
+#else
 	unsigned int alpha : 2; // Offset: 0x0, Bit Offset: 0, Bit Size: 2
 	unsigned int filter : 2; // Offset: 0x0, Bit Offset: 2, Bit Size: 2
 	unsigned int fx : 2; // Offset: 0x0, Bit Offset: 4, Bit Size: 2
@@ -191,6 +208,7 @@ struct numtlattrib_s
 	unsigned int aref : 8; // Offset: 0x0, Bit Offset: 21, Bit Size: 8
 	unsigned int afail : 2; // Offset: 0x0, Bit Offset: 29, Bit Size: 2
 	unsigned int uvmode : 1; // Offset: 0x0, Bit Offset: 31, Bit Size: 1
+#endif
     //} _bitfld;
     //u32 _word;
 };
@@ -414,8 +432,14 @@ struct numtl_s
 	u8 special_id;
 	s16 K;
 	u8 L;
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+	u8 vanmmode : 4;
+	u8 uanmmode : 4;
+#else
 	u8 uanmmode : 4;
 	u8 vanmmode : 4;
+#endif
 	f32 du;
 	f32 dv;
 	f32 su;
@@ -536,10 +560,19 @@ struct NUNODE_s
 // Size: 0x4
 struct nuinstflags_s
 {
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+	int : 28; /* PORT: pad so the value matches the big-endian bit positions */
+	int isanimated : 1; // Offset: 0x0, Bit Offset: 3, Bit Size: 1
+	int visitest : 1; // Offset: 0x0, Bit Offset: 2, Bit Size: 1
+	int onscreen : 1; // Offset: 0x0, Bit Offset: 1, Bit Size: 1
+	int visible : 1; // Offset: 0x0, Bit Offset: 0, Bit Size: 1
+#else
 	int visible : 1; // Offset: 0x0, Bit Offset: 0, Bit Size: 1
 	int onscreen : 1; // Offset: 0x0, Bit Offset: 1, Bit Size: 1
 	int visitest : 1; // Offset: 0x0, Bit Offset: 2, Bit Size: 1
 	int isanimated : 1; // Offset: 0x0, Bit Offset: 3, Bit Size: 1
+#endif
 };
 
 // Size: 0x50
@@ -562,11 +595,21 @@ struct nuinstanim_s
 	float tfirst;
 	float tinterval;
 	float ltime;
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+	unsigned int : 27; /* PORT: pad so the value matches the big-endian bit positions */
+	unsigned int oscillate : 1; // Offset: 0x50, Bit Offset: 4, Bit Size: 1
+	unsigned int repeating : 1; // Offset: 0x50, Bit Offset: 3, Bit Size: 1
+	unsigned int waiting : 1; // Offset: 0x50, Bit Offset: 2, Bit Size: 1
+	unsigned int backwards : 1; // Offset: 0x50, Bit Offset: 1, Bit Size: 1
+	unsigned int playing : 1; // Offset: 0x50, Bit Offset: 0, Bit Size: 1
+#else
 	unsigned int playing : 1; // Offset: 0x50, Bit Offset: 0, Bit Size: 1
 	unsigned int backwards : 1; // Offset: 0x50, Bit Offset: 1, Bit Size: 1
 	unsigned int waiting : 1; // Offset: 0x50, Bit Offset: 2, Bit Size: 1
 	unsigned int repeating : 1; // Offset: 0x50, Bit Offset: 3, Bit Size: 1
 	unsigned int oscillate : 1; // Offset: 0x50, Bit Offset: 4, Bit Size: 1
+#endif
 	int ipad[2]; // Offset: 0x54
 	unsigned char anim_ix;
 	char pad[3];
@@ -575,9 +618,17 @@ struct nuinstanim_s
 // Size: 0x4
 struct nuspecialflags
 {
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+	int : 29; /* PORT: pad so the value matches the big-endian bit positions */
+	int ext_onscreen : 1; // Offset: 0x0, Bit Offset: 2, Bit Size: 1
+	int ext_vis : 1; // Offset: 0x0, Bit Offset: 1, Bit Size: 1
+	int ext : 1; // Offset: 0x0, Bit Offset: 0, Bit Size: 1
+#else
 	int ext : 1; // Offset: 0x0, Bit Offset: 0, Bit Size: 1
 	int ext_vis : 1; // Offset: 0x0, Bit Offset: 1, Bit Size: 1
 	int ext_onscreen : 1; // Offset: 0x0, Bit Offset: 2, Bit Size: 1
+#endif
 };
 
 

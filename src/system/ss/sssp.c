@@ -340,8 +340,13 @@ void SPPrepareEnd(SPSoundEntry *sound, AXVPB *axvpb) {
     axvpb->pb.addr.loopFlag = 0;
     sync = axvpb->sync;
     sync |= 0xA000;
+#ifdef PORT /* halves of the u32 by value (the u16 view is big-endian only) */
+    axvpb->pb.addr.endAddressHi = (u16)(sound->endAddr >> 16);
+    axvpb->pb.addr.endAddressLo = (u16)sound->endAddr;
+#else
     axvpb->pb.addr.endAddressHi = ((u16 *)&sound->endAddr)[0];
     axvpb->pb.addr.endAddressLo = ((u16 *)&sound->endAddr)[1];
+#endif
     axvpb->sync = sync;
     OSRestoreInterrupts(old);
 }

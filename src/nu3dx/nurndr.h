@@ -171,7 +171,11 @@ s32 NuRndrShadowCnt;
 
 struct WaterDat NuRndrWaterRipDat[32];
 
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern s32 rndrmtx_cnt;
+#else
 static s32 rndrmtx_cnt;
+#endif
 
 s32 rndrmtx_cnt_max;
 
@@ -181,13 +185,27 @@ s32 padflag;
 
 s32 geomitem_cnt_max;
 
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern s32 rndr_blend_shape_deformer_wt_ptrs_cnt;
+#else
 static s32 rndr_blend_shape_deformer_wt_ptrs_cnt;
+#endif
 
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern s32 rndr_blend_shape_deformer_wt_cnt;
+#else
 static s32 rndr_blend_shape_deformer_wt_cnt;
+#endif
 
 static float* rndr_blend_shape_deformer_wt_ptrs[2048];
 
+#ifdef PORT
+/* blend shapes with no weights of their own read past the end of the array;
+   keep that slack zero (no deformation) instead of the next global */
+static float rndr_blend_shape_deformer_wts[1024 + 256];
+#else
 static float rndr_blend_shape_deformer_wts[1024];
+#endif
 
 static struct numtx_s rndrmtx[1536];
 

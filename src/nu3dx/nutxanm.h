@@ -55,15 +55,33 @@ void NuTexAnimAddList(struct nutexanim_s *nta);
 void NuTexAnimRemoveList(struct nutexanim_s *nta);
 
 
-static u32 nta_sig_on;
-static u32 nta_sig_off;
-static u32 nta_sig_old;
+#ifndef PORT
+static
+#endif
+u32 nta_sig_on;
+#ifndef PORT
+static
+#endif
+u32 nta_sig_off;
+#ifndef PORT
+static
+#endif
+u32 nta_sig_old;
 s32 nta_labels[64];
 char texanimbuff[32768];
 u32 texanimbits;
-static char xdeflabtab[256][21];
-static s32 xdeflabtabcnt;
-static s32 labtabcnt;
+#ifndef PORT
+static
+#endif
+char xdeflabtab[256][21];
+#ifndef PORT
+static
+#endif
+s32 xdeflabtabcnt;
+#ifndef PORT
+static
+#endif
+s32 labtabcnt;
 
 
 // Size: 0x10
@@ -83,7 +101,12 @@ struct nutexanim_s
     struct nutexanim_s* prev;
     short* tids;
     short numtids;
+#ifdef PORT
+    short : 15; /* PORT: big-endian bit position */
+    short dynalloc : 1;
+#else
     short dynalloc : 1; // Offset: 0xE, Bit Offset: 0, Bit Size: 1
+#endif
     struct numtl_s* mtl; // Offset: 0x10
     struct nutexanimenv_s* env;
     char* ntaname;
@@ -106,7 +129,12 @@ struct nutexanimenv_s
     struct numtl_s* mtl;
     short* tids;
     int tex_ix;
+#ifdef PORT
+    int : 31; /* PORT: big-endian bit position */
+    int dynalloc : 1;
+#else
     int dynalloc : 1; // Offset: 0xE8, Bit Offset: 0, Bit Size: 1
+#endif
 };
 
 
@@ -124,7 +152,12 @@ struct nutexanimprog_s
     short xdef_addrs[32];
     int xdef_cnt;
     short eop;
+#ifdef PORT
+    short : 15; /* PORT: big-endian bit position */
+    short dynalloc : 1;
+#else
     short dynalloc : 1; // Offset: 0x1B6, Bit Offset: 0, Bit Size: 1
+#endif
     short code[1]; // Offset: 0x1B8
 };
 
@@ -136,7 +169,12 @@ struct nutexanimf_s
     struct nutexanim_s* prev;
     int tids;
     short numtids; // Offset: 0xC
+#ifdef PORT
+    short : 15; /* PORT: big-endian bit position */
+    short dynalloc : 1;
+#else
     short dynalloc : 1; // Offset: 0xE, DWARF: 0x1DFFB, Bit Offset: 0, Bit Size: 1
+#endif
     int mtl; // Offset: 0x10
     struct nutexanimenv_s* env;
     int ntaname;
@@ -156,8 +194,17 @@ struct nutexanimprog_s* sys_progs;
 struct nutexanimlist_s ntalsysbuff[64];
 struct nutexanimlist_s* ntal_first;
 struct nutexanimlist_s* ntal_free;
-static struct nutexanimprog_s* parprog;
-static struct texanimscripts_s texanmscripts[24];
-static struct nufpcomjmp_s nutexanimcomtab[19];
+#ifndef PORT
+static
+#endif
+struct nutexanimprog_s* parprog;
+#ifndef PORT
+static
+#endif
+struct texanimscripts_s texanmscripts[24];
+#ifndef PORT
+static
+#endif
+struct nufpcomjmp_s nutexanimcomtab[19];
 
 #endif // !NUTEXANM_H

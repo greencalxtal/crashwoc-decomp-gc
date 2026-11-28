@@ -4,6 +4,14 @@
 
 void NuVecMtxTransform(struct nuvec_s* dest, struct nuvec_s* a, struct Mtx* b)
 {
+#ifdef PORT
+	/* the original reads all of a before storing: dest may alias a */
+	f32 x = a->x, y = a->y, z = a->z;
+	dest->x = x * b->m11 + y * b->m21 + z * b->m31 + b->m41;
+	dest->y = x * b->m12 + y * b->m22 + z * b->m32 + b->m42;
+	dest->z = x * b->m13 + y * b->m23 + z * b->m33 + b->m43;
+	return;
+#endif
 	dest->x = a->x * b->m11 + a->y * b->m21 + a->z * b->m31 + b->m41;
 	dest->y = a->x * b->m12 + a->y * b->m22 + a->z * b->m32 + b->m42;
 	dest->z = a->x * b->m13 + a->y * b->m23 + a->z * b->m33 + b->m43;
@@ -11,6 +19,19 @@ void NuVecMtxTransform(struct nuvec_s* dest, struct nuvec_s* a, struct Mtx* b)
 
 void NuVecMtxTransformH(struct nuvec_s* dest, struct nuvec_s* a, struct Mtx* b)
 {
+#ifdef PORT
+	{
+		/* the original (800C143C) divides by w = a.b column 4, not by a->y,
+		   and reads all of a before storing */
+		f32 x = a->x, y = a->y, z = a->z;
+		f32 w = z * b->m34 + (x * b->m14 + y * b->m24) + b->m44;
+		f32 sc = (w == 0.0f) ? 0.0f : 1.0f / w;
+		dest->x = (x * b->m11 + y * b->m21 + z * b->m31 + b->m41) * sc;
+		dest->y = (x * b->m12 + y * b->m22 + z * b->m32 + b->m42) * sc;
+		dest->z = (x * b->m13 + y * b->m23 + z * b->m33 + b->m43) * sc;
+		return;
+	}
+#endif
 	f32 scale = 0.0;
 	f32 tmp = a->z * b->m34 + a->x * b->m14 + a->y * b->m24 + b->m44;
 	if (a->y != 0.0) {
@@ -23,6 +44,13 @@ void NuVecMtxTransformH(struct nuvec_s* dest, struct nuvec_s* a, struct Mtx* b)
 
 void NuVecMtxRotate(struct nuvec_s* dest, struct nuvec_s* a, struct Mtx* b)
 {
+#ifdef PORT
+	f32 x = a->x, y = a->y, z = a->z; /* dest may alias a */
+	dest->x = x * b->m11 + y * b->m21 + z * b->m31;
+	dest->y = x * b->m12 + y * b->m22 + z * b->m32;
+	dest->z = x * b->m13 + y * b->m23 + z * b->m33;
+	return;
+#endif
 	dest->x = a->x * b->m11 + a->y * b->m21 + a->z * b->m31;
 	dest->y = a->x * b->m12 + a->y * b->m22 + a->z * b->m32;
 	dest->z = a->x * b->m13 + a->y * b->m23 + a->z * b->m33;
@@ -40,6 +68,13 @@ void NuVecInvMtxTransform(struct nuvec_s* dest, struct nuvec_s* a, struct Mtx* b
 
 void NuVecInvMtxRotate(struct nuvec_s* dest, struct nuvec_s* a, struct Mtx* b)
 {
+#ifdef PORT
+	f32 x = a->x, y = a->y, z = a->z; /* dest may alias a */
+	dest->x = x * b->m11 + y * b->m12 + z * b->m13;
+	dest->y = x * b->m21 + y * b->m22 + z * b->m23;
+	dest->z = x * b->m31 + y * b->m32 + z * b->m33;
+	return;
+#endif
 	dest->x = a->x * b->m11 + a->y * b->m12 + a->z * b->m13;
 	dest->y = a->x * b->m21 + a->y * b->m22 + a->z * b->m23;
 	dest->z = a->x * b->m31 + a->y * b->m32 + a->z * b->m33;
@@ -87,9 +122,17 @@ void NuVecAdd(struct nuvec_s* dest, struct nuvec_s* a, struct nuvec_s* b)
 
 void NuVecSub(struct nuvec_s* dest, struct nuvec_s* a, struct nuvec_s* b)
 {
+#ifdef PORT
+	/* the original asm (800C1770) uses fsubs; the decomp's '+' broke
+	   crate collisions (CrateCollisions vNew) and anything else using it */
+	dest->x = a->x - b->x;
+	dest->y = a->y - b->y;
+	dest->z = a->z - b->z;
+#else
 	dest->x = a->x + b->x;
 	dest->y = a->y + b->y;
 	dest->z = a->z + b->z;
+#endif
 }
 
 void NuVecScale(f32 scale, struct nuvec_s* dest, struct nuvec_s* v)
@@ -108,6 +151,14 @@ void NuVecScaleAccum(f32 scale, struct nuvec_s* dest, struct nuvec_s* v)
 
 void NuVecCross(struct nuvec_s* dest, struct nuvec_s* a, struct nuvec_s* b)
 {
+#ifdef PORT
+	/* the original loads a and b first: dest may alias either */
+	f32 ax = a->x, ay = a->y, az = a->z, bx = b->x, by = b->y, bz = b->z;
+	dest->x = ay * bz - az * by;
+	dest->y = az * bx - ax * bz;
+	dest->z = ax * by - ay * bx;
+	return;
+#endif
 	dest->x = a->y * b->z - a->z * b->y;
 	dest->y = a->z * b->x - a->x * b->z;
 	dest->z = a->x * b->y - a->y * b->x;
@@ -147,6 +198,9 @@ float NuVecNorm(struct nuvec_s* dest, struct nuvec_s* v)
 	dest->x = x;
 	dest->y = y;
 	dest->z = z;
+#ifdef PORT
+	return mag; /* the original returns the magnitude in f1 */
+#endif
 }
 
 f32 NuVecDist(struct nuvec_s* a, struct nuvec_s* b, struct nuvec_s* dist)

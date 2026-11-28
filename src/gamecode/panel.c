@@ -167,7 +167,14 @@ extern struct plritem_s plr_crates;
 extern struct plritem_s plr_crystal;
 extern struct plritem_s plr_crategem;
 extern struct plritem_s plr_bonus_wumpas;
+#ifdef PORT
+/* 8 bytes in the DOL, written by game_obj.c with the plritem_s layout
+ * (item is the u8 at +7); plrbonus_s here read item from +0, so the HUD
+ * always showed the plain bonus gem instead of the colour picked up. */
+extern struct plritem_s plr_bonusgem;
+#else
 extern struct plrbonus_s plr_bonusgem;
+#endif
 
 extern s32 new_mode;
 extern s32 new_level;
@@ -195,9 +202,21 @@ extern s32 DESTRUCTIBLEBONUSCRATECOUNT;
 extern s32 mask_crates;
 extern s32 bonus_finish_frame;
 extern s32 save_bonus_crates_destroyed;
+#ifdef PORT
+/* a byte in the game (dtk symbols): a wider C type made the translated
+ * code address the wrong byte of it (little-endian layout) */
+extern u8 bonus_wumpa_delay;
+#else
 extern s32 bonus_wumpa_delay;
+#endif
 extern f32 bonus_wumpa_wait;
+#ifdef PORT
+/* a byte in the game (dtk symbols): a wider C type made the translated
+ * code address the wrong byte of it (little-endian layout) */
+extern u8 bonus_life_delay;
+#else
 extern s32 bonus_life_delay;
+#endif
 extern f32 bonus_lives_wait;
 extern f32 bonus_crates_wait;
 extern f32 bonus_panel_wait;
@@ -876,7 +895,11 @@ void UpdatePanelDebris(void) {
                     case 0:
                         (deb->pos).x = ((WUMPAOBJSX - BONUSWUMPAOBJSX) * 0.9f) * tmul + BONUSWUMPAOBJSX;
                         (deb->pos).y = ((PANELSY - BONUSPANELSY) * 0.9f) * tmul + BONUSPANELSY;
+#ifdef PORT /* via s32 like the PPC: ARM saturates a negative float to 0 for u16 */
+                        deb->xrot = (s32)(tmul * -5529.5996f);
+#else
                         deb->xrot = (tmul * -5529.5996f);
+#endif
                         deb->yrot = -(((GameTimer.frame % 40) * 0x10000) / 40);
                         deb->scale = tmul * 0.075f + 0.125f;
                         break;
@@ -906,7 +929,11 @@ void UpdatePanelDebris(void) {
                             if ((deb->type == 2) || (deb->type == 5)) {
                                 deb->xrot = panel_head_xrot - 0x1000;
                             } else {
+#ifdef PORT /* via s32 like the PPC: ARM saturates a negative float to 0 for u16 */
+                                deb->xrot = (s32)(panel_head_xrot - (tmul * 4096.0f));
+#else
                                 deb->xrot = panel_head_xrot - (tmul * 4096.0f);
+#endif
                             }
                         }
                         if (deb->time < 0.25f) {
@@ -1089,8 +1116,13 @@ void DrawPanel(void) {
     
     plr = (PLAYERCOUNT != 0) ? player : NULL;
     
+#ifdef PORT /* via s32 like the PPC: ARM saturates a negative float to 0 for u16 */
+    WibbleYRot = (u16)(s32)(NuTrigTable[(((GlobalTimer.frame % 300) * 0x10000) / 0x4b) / 4 & 0xffff] * 2731.0f + 1820.0f);
+    WibbleXRot = (u16)(s32)(NuTrigTable[(((GlobalTimer.frame % 0xf0) * 0x10000) / 0xf0 + 0x4000) & 0xffff] * 2731.0f);
+#else
     WibbleYRot = (u16)(NuTrigTable[(((GlobalTimer.frame % 300) * 0x10000) / 0x4b) / 4 & 0xffff] * 2731.0f + 1820.0f);
     WibbleXRot = (u16)(NuTrigTable[(((GlobalTimer.frame % 0xf0) * 0x10000) / 0xf0 + 0x4000) & 0xffff] * 2731.0f);
+#endif
     
     PANEL3DMULX = (float)SWIDTH / (DIVPANEL3DX * ((float)SWIDTH / PHYSICAL_SCREEN_X));
     PANEL3DMULY = ((float)SHEIGHT) / (DIVPANEL3DY * (((float)SHEIGHT) / (PHYSICAL_SCREEN_Y)));

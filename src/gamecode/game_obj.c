@@ -2480,7 +2480,7 @@ void PickupItem(struct obj_s* obj) {
             case 0xA5:
             case 0xA6:
             case 0xA7:
-                if ((LBIT & 0x03E00000) != 0) {
+                if ((PORT_W64(LBIT) & 0x03E00000) != 0) {
                     boss_dead = 2;
                 }
                 PickupPower(obj->character);

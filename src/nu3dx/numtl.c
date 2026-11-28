@@ -200,6 +200,9 @@ struct numtl_s * NuMtlRead(s32 fh) {
 
   mtl = NuMtlCreate(1);
   NuFileRead(fh,mtl,0x54);
+#ifdef PORT
+  port_fix_numtl(mtl);
+#endif
   return mtl;
 }
 
@@ -457,42 +460,99 @@ LAB_800b3394:
   return;
 }
 
+#ifdef PORT
+void port_msub_begin(int k, int rate);
+void port_msub_end(int k);
+#define MSUB_B(k, r) port_msub_begin(k, r)
+#define MSUB_E(k) port_msub_end(k)
+/* PORT diagnostics: CWOC_MTLPASS=1 logs ms/frame of each sub-pass of NuMtlRender */
+extern unsigned long long port_prof_now(void);
+static unsigned long long mp_t[13], mp_last; static unsigned mp_calls, mp_f0;
+static int mp_on = -1, mp_frames;
+#define MP(i, call) do { unsigned long long _t = mp_on ? port_prof_now() : 0; call; if (mp_on) mp_t[i] += port_prof_now() - _t; } while (0)
+#else
+#define MSUB_B(k, r)
+#define MSUB_E(k)
+#endif
 //NGC MATCH
 void NuMtlRender(void) {
+#ifdef PORT
+  extern void port_gx_rec_all(int on);
+  unsigned long long mp_w0 = mp_on ? port_prof_now() : 0;
+  MP(10, port_gx_rec_all(1)); /* the whole pass recorded for the GX thread */
+  {
+    extern unsigned port_otskip_hit, port_otskip_n;
+    static unsigned calls;
+    if (++calls % 1000 == 0) {
+      extern void port_log(const char *fmt, ...);
+      port_log("mtl: sorted items %u (material kept %u)", port_otskip_n, port_otskip_hit);
+      port_otskip_hit = port_otskip_n = 0;
+    }
+  }
+#endif
   DBTimerStart(0x13);
-  NuMtlRender3d();
+  MSUB_B(0, 1);
+  MP(0, NuMtlRender3d());
+  MSUB_E(0);
   DBTimerEnd(0x13);
+  MSUB_B(6, 1);
   DBTimerStart(0x12);
   DBTimerEnd(0x12);
   DBTimerStart(0x11);
   DBTimerEnd(0x11);
   DBTimerStart(0x10);
-  NuMtlRenderDynamic2d3d();
+  MP(1, NuMtlRenderDynamic2d3d());
   DBTimerEnd(0x10);
+  MSUB_E(6);
+  MSUB_B(5, 1);
   DBTimerStart(0xf);
-  NuMtlRenderOT(0,10);
+  MP(2, NuMtlRenderOT(0,10));
   DBTimerEnd(0xf);
+  MSUB_E(5);
+  MSUB_B(6, 1);
   DBTimerStart(0xe);
-  NuMtlRenderFaceOn();
+  MP(3, NuMtlRenderFaceOn());
   DBTimerEnd(0xe);
   DBTimerStart(0xc);
-  NuMtlRenderSten();
+  MP(4, NuMtlRenderSten());
   DBTimerEnd(0xc);
   DBTimerStart(0xb);
-  NuMtlRenderGlass();
+  MP(5, NuMtlRenderGlass());
   DBTimerEnd(0xb);
   DBTimerStart(10);
-  NuMtlRenderWater();
+  MP(6, NuMtlRenderWater());
   DBTimerEnd(10);
+  MSUB_E(6);
+  MSUB_B(5, 1);
   DBTimerStart(9);
-  NuMtlRenderOT(0xb,0x100);
+  MP(7, NuMtlRenderOT(0xb,0x100));
   DBTimerEnd(9);
+  MSUB_E(5);
+  MSUB_B(6, 1);
   DBTimerStart(8);
-  DrawStencilShadowQuad();
+  MP(8, DrawStencilShadowQuad());
   DBTimerEnd(8);
   DBTimerStart(7);
-  NuMtlRenderUpd();
+  MP(9, NuMtlRenderUpd());
   DBTimerEnd(7);
+  MSUB_E(6);
+#ifdef PORT
+  MP(11, port_gx_rec_all(0));
+  if (mp_on > 0) { mp_t[12] += port_prof_now() - mp_w0; mp_calls++; }
+  if (mp_on < 0) mp_on = getenv("CWOC_MTLPASS") != NULL;
+  if (mp_on && ++mp_frames == 300) {
+    extern int port_frame_count(void);
+    int nf = port_frame_count() - (int)mp_f0; if (nf <= 0) nf = 1;
+    mp_f0 = (unsigned)port_frame_count();
+    extern void port_log(const char *fmt, ...);
+    static const char *nm[13] = {"3d", "dyn", "ot0", "faceon", "sten", "glass", "water", "ot1", "shadq", "upd", "recon", "recoff", "total"};
+    char b[500]; int n = 0, k;
+    for (k = 0; k < 13; k++) { n += snprintf(b + n, sizeof(b) - n, " %s %.2f", nm[k], mp_t[k] / 1000.0 / nf); mp_t[k] = 0; }
+    port_log("mtlpass ms/frame (%u calls in %d frames):%s", mp_calls, nf, b);
+    mp_calls = 0;
+    mp_frames = 0;
+  }
+#endif
   return;
 }
 
@@ -501,19 +561,52 @@ static void NuMtlRender3d(void) {
   struct nusysmtl_s *sm;
   struct nurndritem_s *ri;
 
+#ifdef PORT
+  /* GX thread: record this pass's GX calls (port/src/gx_rec.inc) */
+  extern void port_gx_rec_scope(int on);
+  port_gx_rec_scope(1);
+#endif
   GS_SetAlphaCompare(7,0);
   for (sm = smlist; sm != NULL; sm = sm->next) {
     if (((sm->mtl).L == '\0') && (sm->rndrlist != NULL)) {
+      MSUB_B(1, 4);
+#ifdef PORT
+      extern int port_ablate(void);
+      if (port_ablate() != 8) /* measurement only */
+#endif
+      {
       NuTexSetTexture(0,(sm->mtl).tid);
       NuMtlSetRenderStates(&sm->mtl);
       NuTexSetTextureStates(&sm->mtl);
+      }
+      MSUB_E(1);
       for (ri = sm->rndrlist; ri != NULL; ri = ri->next) {
+#ifdef PORT
+        /* PORT: the item walk is memory-latency bound (the first touch of each
+         * item's geom costs most of SetupShaders on the Vita): start loading the
+         * next item's header and the following item's geom/matrix early */
+        {
+          struct nurndritem_s *nx = ri->next;
+          if (nx != NULL) {
+            if (nx->next != NULL) __builtin_prefetch(nx->next);
+            if (nx->type == NURNDRITEM_GEOM3D || nx->type == NURNDRITEM_SKIN3D2) {
+              __builtin_prefetch(((struct nugeomitem_s *)nx)->geom);
+              __builtin_prefetch(((struct nugeomitem_s *)nx)->mtx);
+            }
+          }
+        }
+#endif
+        MSUB_B(7, 8);
         NuRndrItem(ri);
+        MSUB_E(7);
       }
       sm->rndrlist = NULL;
     }
   }
   GS_SetAlphaCompare(7,0);
+#ifdef PORT
+  port_gx_rec_scope(0);
+#endif
   return;
 }
 
@@ -557,13 +650,42 @@ static void NuMtlRenderDynamic2d3d(void) {
 }
 
 //NGC MATCH
+#ifdef PORT
+unsigned port_otskip_hit, port_otskip_n;
+#endif
 static void NuMtlRenderOT(s32 begin,s32 end) {
   struct nuotitem_s *oti;
   s32 i;
+#ifdef PORT
+  static int otskip = -1;
+  struct nusysmtl_s *ot_prev = NULL;
+  extern int port_ablate(void);
+  if (otskip < 0) otskip = !(getenv("CWOC_OTSKIP") && getenv("CWOC_OTSKIP")[0] == '0');
+  if (port_ablate() == 7) { /* measurement only: the sorted passes left out */
+    for (i = begin; i <= end; i++) ot[i] = NULL;
+    return;
+  }
+#endif
 
   GS_SetAlphaCompare(7,0);
     for (i = begin; i <= end; i++) {
       for (oti = ot[i]; oti != NULL; oti = oti->next) {
+#ifdef PORT
+        /* PORT: consecutive sorted items of the same material set it up once,
+         * as the static pass does for a whole material list (the per-item z
+         * and alpha compare of the L branch are still set). CWOC_OTSKIP=0: off */
+        port_otskip_n++;
+        if (otskip && oti->mtl == ot_prev) {
+          port_otskip_hit++;
+          if ((oti->mtl->mtl).L != '\0') {
+            GS_SetZCompare(1,1,GX_LEQUAL);
+            GS_SetAlphaCompare(3,0xf7);
+          }
+          NuRndrItem(oti->hdr);
+          continue;
+        }
+        ot_prev = oti->mtl;
+#endif
         if ((oti->mtl->mtl).L == '\0') {
           NuTexSetTexture(0,(oti->mtl->mtl).tid);
           NuMtlSetRenderStates(&oti->mtl->mtl);

@@ -5,6 +5,7 @@
 #include "../system.h"
 #include "../nuraster/dxframe.h"
 #include <string.h>
+#include <stdlib.h>
 
 #define PI 3.1415927f
 #define MAX_FIXED_POINT 65536
@@ -12,7 +13,11 @@
 
 s32 GS_Parallax;
 static struct nugeomitem_s geomitem[2048];
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern s32 geomitem_cnt;
+#else
 static s32 geomitem_cnt;
+#endif
 static s32 hgobj_enabled;
 struct numtx_s mtx_array2HGobjRndrDwa[256];
 struct numtx_s mtx_array2HGobj[256];
@@ -35,6 +40,12 @@ void NuRndrInit(void) {
 //MATCH GCN
 s32 NuRndrBeginScene(s32 hRT) {
   u32 bs;
+#ifdef PORT
+  { /* GX thread: replay the last scene before its pools are reused */
+    extern void port_gx_scene_sync(void);
+    port_gx_scene_sync();
+  }
+#endif
 
   if (rndrmtx_cnt_max > rndrmtx_cnt) {
     rndrmtx_cnt_max = rndrmtx_cnt;
@@ -63,7 +74,18 @@ void NuRndrEndScene(void) {
 
 //MATCH GCN
 void NuRndrFlush(void) {
+#ifdef PORT
+    extern void tbslotBegin(int tbh, int slotix);
+    extern void tbslotEnd(int tbh, int slotix);
+    extern int port_in_mtlrender;
+    tbslotBegin(0, 33); /* port profile: material lists rendered */
+    port_in_mtlrender = 1;
     NuMtlRender();
+    port_in_mtlrender = 0;
+    tbslotEnd(0, 33);
+#else
+    NuMtlRender();
+#endif
     NuLightClearStoredLights();
 }
 
@@ -523,13 +545,25 @@ s32 NuRndrStrip3d(struct nuvtx_tc1_s **vtx,struct numtl_s *mtl,struct numtx_s* w
     
     for (i = 0; i < ix; i++) {
         memcpy(vb, *vtx, 0x24);
+#ifdef PORT
+        vb = (struct nuvtx_tc1_s *)((s32)vb + stride);
+#else
         (s32)vb += stride;
+#endif
         vtx++;
         memcpy(vb, *vtx, 0x24);
+#ifdef PORT
+        vb = (struct nuvtx_tc1_s *)((s32)vb + stride);
+#else
         (s32)vb += stride;
+#endif
         vtx++;
         memcpy(vb, *vtx, 0x24);
+#ifdef PORT
+        vb = (struct nuvtx_tc1_s *)((s32)vb + stride);
+#else
         (s32)vb += stride;
+#endif
         vtx--;
     }
     
@@ -650,17 +684,56 @@ void NuRndrFaceItem(struct nugeomitem_s* item) {
 }
 
 //MATCH GCN
+#ifdef PORT
+void port_msub_begin(int k, int rate);
+void port_msub_end(int k);
+#define MSUB_B(k, r) port_msub_begin(k, r)
+#define MSUB_E(k) port_msub_end(k)
+#else
+#define MSUB_B(k, r)
+#define MSUB_E(k)
+#endif
+#ifdef PORT
+/* CWOC_ABLATE=N, measurement only (the picture breaks): leave out a part of
+ * the material pass to see its real cost without timers. Geometry items: 1
+ * matrix, 2 SetupShaders, 3 the primitives, 4 the whole item; 5 skinned
+ * items; numtl.c: 7 the sorted (OT) passes, 8 the static pass's material
+ * setup (texture, render and texture states). */
+int port_ablate(void) {
+  static int ablate = -1;
+  if (ablate < 0) ablate = getenv("CWOC_ABLATE") ? atoi(getenv("CWOC_ABLATE")) : 0;
+  return ablate;
+}
+#endif
 static void NuRndrGeomItem(struct nugeomitem_s *item) {
   struct nuprim_s *prim;
+#ifdef PORT
+  const int ablate = port_ablate();
+  if (ablate == 4) return;
+#endif
 
   DBTimerStart(6);
+  MSUB_B(2, 8);
+#ifdef PORT
+  if (ablate != 1)
+#endif
   if ((struct _GSMATRIX *)item->mtx != NULL) {
     GS_SetWorldMatrix((struct _GSMATRIX *)item->mtx);
   }
   else {
     GS_LoadWorldMatrixIdentity();
   }
+  MSUB_E(2);
+  MSUB_B(3, 8);
+#ifdef PORT
+  if (ablate != 2)
+#endif
   SetupShaders(item);
+  MSUB_E(3);
+  MSUB_B(4, 8);
+#ifdef PORT
+  if (ablate == 3) return;
+#endif
   for (prim = item->geom->prim; prim != NULL; prim = prim->next) {
           switch (prim->type) {
               case NUPT_POINT:
@@ -685,9 +758,77 @@ static void NuRndrGeomItem(struct nugeomitem_s *item) {
               break;
           }
   }
+  MSUB_E(4);
   DBTimerEnd(6);
   return;
 }
+
+#ifdef PORT
+#ifdef __ARM_NEON
+#include <arm_neon.h>
+#endif
+/* PORT: the blend shapes (faces) of a skinned item, on the Vita. The
+ * original walks the vertices and, for each, every blend: one load from each
+ * blend's offset array per vertex, the worst pattern for the Cortex-A9's
+ * caches (~175 us an item, 3.7-6.6 ms a frame). Here each blend with a weight
+ * is added over all the vertices in turn, 4 at a time with NEON: per vertex
+ * the same products and sums in the same order (vmla is not fused, and NEON's
+ * flush-to-zero / round-to-nearest are the game thread's FPSCR settings), so
+ * the result is bit-identical (CWOC_CHECKBLEND=1 compares every item). */
+static void port_blend_positions(struct nuvec_s *dst, const struct nuvtx_sk3tc1_s *src, int n,
+                                 const struct NUBLENDGEOM_s *bg, const float *w) {
+    /* the blends with a weight, in order: every one is applied to a block of
+     * 4 vertices in registers before the block is stored (one load and one
+     * store of the destination, whatever the number of blends) */
+    const struct nuvec_s *offs[64];
+    float bvs[64];
+    int i, j, k, nb = 0;
+    for (j = 0; j < bg->nblends; j++) {
+        const struct nuvec_s *off = bg->blend_offsets[j];
+        float bv;
+        if (off == NULL) continue;
+        bv = w[bg->ix[j]];
+        if (bv == 0.0f) continue;
+        if (nb == 64) break; /* never seen; the rest go through the loop below */
+        offs[nb] = off;
+        bvs[nb++] = bv;
+    }
+    for (i = 0; i < n; i++) dst[i] = src[i].pnt;
+    i = 0;
+#ifdef __ARM_NEON
+    for (; i + 4 <= n; i += 4) {
+        float32x4x3_t d = vld3q_f32(&dst[i].x);
+        for (k = 0; k < nb; k++) {
+            float32x4x3_t o = vld3q_f32(&offs[k][i].x);
+            d.val[0] = vmlaq_n_f32(d.val[0], o.val[0], bvs[k]);
+            d.val[1] = vmlaq_n_f32(d.val[1], o.val[1], bvs[k]);
+            d.val[2] = vmlaq_n_f32(d.val[2], o.val[2], bvs[k]);
+        }
+        vst3q_f32(&dst[i].x, d);
+    }
+#endif
+    for (; i < n; i++)
+        for (k = 0; k < nb; k++) {
+            dst[i].x = offs[k][i].x * bvs[k] + dst[i].x;
+            dst[i].y = offs[k][i].y * bvs[k] + dst[i].y;
+            dst[i].z = offs[k][i].z * bvs[k] + dst[i].z;
+        }
+    if (nb == 64) /* more than 64 weighted blends (never seen): finish them blend by blend,
+                   * from the one the first loop stopped at */
+        for (; j < bg->nblends; j++) {
+            const struct nuvec_s *off = bg->blend_offsets[j];
+            float bv;
+            if (off == NULL) continue;
+            bv = w[bg->ix[j]];
+            if (bv == 0.0f) continue;
+            for (i = 0; i < n; i++) {
+                dst[i].x = off[i].x * bv + dst[i].x;
+                dst[i].y = off[i].y * bv + dst[i].y;
+                dst[i].z = off[i].z * bv + dst[i].z;
+            }
+        }
+}
+#endif
 
 //NGC MATCH
 static void NuRndrBlendedSkinItem(struct nugeomitem_s* item) {
@@ -703,12 +844,74 @@ static void NuRndrBlendedSkinItem(struct nugeomitem_s* item) {
 
   blendgeom = item->geom->blendgeom;
   DBTimerStart(4);
+#ifdef PORT
+  { /* debug aid (CWOC_DWALOG=1): implausible blend-shape weights */
+    static int on = -1;
+    extern void port_log(const char *fmt, ...);
+    extern int port_frame_count(void);
+    if (on < 0) on = getenv("CWOC_DWALOG") != NULL;
+    if (on) {
+      int k;
+      for (k = 0; k < blendgeom->nblends; k++) {
+        float bv = (*item->blendvals)[blendgeom->ix[k]];
+        if (!(bv >= -1.5f && bv <= 1.5f))
+          port_log("dwa f%d item %p blend %d/%d ix %d val %g dwa %p pool+%d ptrs+%d", port_frame_count(), (void *)item, k,
+                   blendgeom->nblends, blendgeom->ix[k], bv, (void *)*item->blendvals,
+                   (int)(*item->blendvals - rndr_blend_shape_deformer_wts),
+                   (int)(item->blendvals - rndr_blend_shape_deformer_wt_ptrs));
+      }
+    }
+  }
+#endif
   DBTimerStart(0xd);
   PPCMtmmcr0(0x8b);
   PPCMtmmcr1(0x78400000);
   geom = item->geom;
   srcverts = (struct nuvtx_sk3tc1_s *)geom->hVB;
   destvb = (struct nuvec_s *)geom->blendgeom->hVB;
+#ifdef PORT
+  {
+    static int check = -1;
+    if (check < 0) check = getenv("CWOC_CHECKBLEND") != NULL;
+    MSUB_B(14, 8);
+    port_blend_positions(destvb, srcverts, item->geom->vtxcnt, blendgeom, *item->blendvals);
+    MSUB_E(14);
+    if (!check) goto blend_done;
+    /* check: keep the fast result aside and run the original loop below */
+    {
+      static struct nuvec_s *fast;
+      static int fast_n;
+      if (fast_n < item->geom->vtxcnt) {
+        free(fast);
+        fast_n = item->geom->vtxcnt;
+        fast = malloc(sizeof(*fast) * fast_n);
+      }
+      memcpy(fast, destvb, sizeof(*fast) * item->geom->vtxcnt);
+      for (i = 0; i < item->geom->vtxcnt; i++) {
+        destvb[i] = srcverts[i].pnt;
+        for (j = 0; j < blendgeom->nblends; j++) {
+          LCBlendOffsets = blendgeom->blend_offsets[j];
+          if (LCBlendOffsets != 0) {
+            blendval = (*item->blendvals)[blendgeom->ix[j]];
+            if (blendval != 0.0f) {
+              destvb[i].x = LCBlendOffsets[i].x * blendval + destvb[i].x;
+              destvb[i].y = blendgeom->blend_offsets[j][i].y * blendval + destvb[i].y;
+              destvb[i].z = blendgeom->blend_offsets[j][i].z * blendval + destvb[i].z;
+            }
+          }
+        }
+      }
+      {
+        static unsigned items, bad;
+        extern void port_log(const char *fmt, ...);
+        items++;
+        if (memcmp(fast, destvb, sizeof(*fast) * item->geom->vtxcnt)) bad++;
+        if (items % 2000 == 0) port_log("blend check: %u of %u items differ", bad, items);
+      }
+    }
+    goto blend_done;
+  }
+#endif
     for (i = 0; i < item->geom->vtxcnt; i++) {
         destvb->x = srcverts->pnt.x;
         destvb->y = srcverts->pnt.y;
@@ -727,9 +930,13 @@ static void NuRndrBlendedSkinItem(struct nugeomitem_s* item) {
       destvb = destvb + 1;
       srcverts = srcverts + 1;
     }
+#ifdef PORT
+blend_done:
+#endif
   PPCMtmmcr1(0);
   PPCMtmmcr0(0);
   DBTimerEnd(0xd);
+  MSUB_B(15, 8);
   SetupShaders(item);
   GS_LoadWorldMatrixIdentity();
   GS_SetVertexSource((float *)item->geom->hVB);
@@ -743,6 +950,7 @@ static void NuRndrBlendedSkinItem(struct nugeomitem_s* item) {
       NuErrorProlog("C:/source/crashwoc/code/nu3dx/nurndr.c",0x1087)("NuRndrGeomItem : Unknown primitive type!");
     }
   }
+  MSUB_E(15);
   DBTimerEnd(4);
   return;
 }
@@ -756,7 +964,10 @@ void NuRndrSkinItem2(struct nugeomitem_s *item) {
         return;
     }
     DBTimerStart(5);
+    MSUB_B(11, 8);
     SetupShaders(item);
+    MSUB_E(11);
+    MSUB_B(12, 8);
     GS_LoadWorldMatrixIdentity();
     GS_SetVertexSource((float *)item->geom->hVB);
     for (prim = item->geom->prim; prim != NULL; prim = prim->next) {
@@ -768,6 +979,7 @@ void NuRndrSkinItem2(struct nugeomitem_s *item) {
             NuErrorProlog("C:/source/crashwoc/code/nu3dx/nurndr.c",0xf4e)("NuRndrGeomItem : Unknown primitive type!");
         }
     }
+    MSUB_E(12);
     DBTimerEnd(5);
     return;
 }
@@ -791,22 +1003,33 @@ void NuRndrItem(struct nurndritem_s *item) {
         switch (item->type) {
                     case NURNDRITEM_GEOM2D:
                         DBTimerStart(0x1e);
+                        MSUB_B(10, 8);
                         NuRndr2dItem((struct nugeomitem_s *)item);
+                        MSUB_E(10);
                         DBTimerEnd(0x1e);
                     break;
                     case NURNDRITEM_GEOM3D:
                         DBTimerStart(0x1f);
+                        MSUB_B(8, 8);
                         NuRndrGeomItem((struct nugeomitem_s *)item);
+                        MSUB_E(8);
                         DBTimerEnd(0x1f);
                         break;
                     case NURNDRITEM_SKIN3D2:
+#ifdef PORT
+                        if (port_ablate() == 5) break;
+#endif
                         DBTimerStart(0x20);
+                        MSUB_B(9, 8);
                         NuRndrSkinItem2((struct nugeomitem_s *)item);
+                        MSUB_E(9);
                         DBTimerEnd(0x20);
                         break;
                     case NURNDRITEM_GEOMFACE:
                         DBTimerStart(0x22);
+                        MSUB_B(10, 8);
                         NuRndrFaceItem((struct nugeomitem_s *)item);
+                        MSUB_E(10);
                         DBTimerEnd(0x22);
                         break;
                     default:

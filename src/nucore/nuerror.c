@@ -16,6 +16,9 @@ char captxt[0x100];
 char* nufile;
 u32 nuline;
 u32 err_msg_quiet = 0;
+#ifdef PORT
+static /* distinct from numtl.c's flag; both were file-local in the original */
+#endif
 u32 initialised = 0;
 u32 dbg_msg_cnt = 0;
 char* errfile;

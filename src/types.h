@@ -32,6 +32,14 @@ typedef signed int s32;
 
 // Unsigned  double word.
 typedef unsigned long long u64;
+/* 64-bit game values (LBIT, *.levbits, gate_bits) are kept in PowerPC word
+ * order on the port so translated PPC code (two 32-bit loads) sees them right;
+ * native C reads/writes them through PORT_W64 (a 32-bit word swap). */
+#ifdef PORT
+#define PORT_W64(x) ((((u64)(x)) << 32) | (((u64)(x)) >> 32))
+#else
+#define PORT_W64(x) (x)
+#endif
 
 // Signed double word.
 typedef signed long long s64;
@@ -135,10 +143,19 @@ struct nupad_s
     unsigned int paddata; // Offset: 0xCC
     unsigned int oldpaddata; // Offset: 0xD0
     unsigned int paddata_db; // Offset: 0xD4
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+    int : 28; /* PORT: pad so the value matches the big-endian bit positions */
+    int deadzone : 1; // Offset: 0xD8, Bit Offset: 3, Bit Size: 1
+    int valid : 1; // Offset: 0xD8, Bit Offset: 2, Bit Size: 1
+    int analogue_buttons : 1; // Offset: 0xD8, Bit Offset: 1, Bit Size: 1
+    int analogue_sticks : 1; // Offset: 0xD8, Bit Offset: 0, Bit Size: 1
+#else
     int analogue_sticks : 1; // Offset: 0xD8, Bit Offset: 0, Bit Size: 1
     int analogue_buttons : 1; // Offset: 0xD8, Bit Offset: 1, Bit Size: 1
     int valid : 1; // Offset: 0xD8, Bit Offset: 2, Bit Size: 1
     int deadzone : 1; // Offset: 0xD8, Bit Offset: 3, Bit Size: 1
+#endif
     unsigned int padvalue; // Offset: 0xDC
     unsigned char ok; // Offset: 0xE0
     unsigned char read_id; // Offset: 0xE1

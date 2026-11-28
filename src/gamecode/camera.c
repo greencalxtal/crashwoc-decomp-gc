@@ -1036,7 +1036,7 @@ void MoveGameCamera(struct cammtx_s *GameCamera, struct obj_s *obj)
           GameCamera->mode = 5;
         }
         else
-          if ((LBIT & 0x00100210801) != 0)
+          if ((PORT_W64(LBIT) & 0x00100210801) != 0)
         {
           (*GameCamera).mode = 0x10;
         }

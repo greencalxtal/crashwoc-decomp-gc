@@ -80,5 +80,9 @@ double TimerGetFPS(void)
         frame_2++;
     }
 
+#ifdef PORT
+    { extern double port_frame_pacer(double measured_fps); return port_frame_pacer(nFPS); }
+#else
     return nFPS;
+#endif
 }

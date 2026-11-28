@@ -43,15 +43,34 @@ struct objtab_s {
   u64 levbits;
 };
 
+#ifdef PORT /* layout from game.c / panel.c (8 bytes in the DOL) */
+struct plritem_s {
+    s16 count;
+    s16 draw;
+    s8 frame;
+    s8 wait;
+    u8 delay;
+    u8 item;
+};
+#else
 struct plritem_s {
   s32 draw;
   s32 count;
   s32 frame;
 };
+#endif
 
+#ifdef PORT /* full layout (16 bytes): GDeb[] is indexed here */
+struct gdeb_s {
+    s32 i;
+    char *name;
+    u64 levbits;
+};
+#else
 struct gdeb_s {
   s32 i;
 };
+#endif
 
 struct tersurface_s {
   f32 friction;
@@ -80,20 +99,38 @@ extern s32 new_mode;
 extern s32 new_level;
 extern s32 Demo;
 extern s32 Bonus;
+#ifdef PORT
+/* a byte in the game (dtk symbols): a wider C type made the translated
+ * code address the wrong byte of it (little-endian layout) */
+extern u8 bonus_wumpa_delay;
+#else
 extern s32 bonus_wumpa_delay;
+#endif
 extern f32 bonus_wumpa_wait;
 extern s32 bonus_finish_frame;
 extern s32 save_bonus_crates_destroyed;
 extern f32 bonus_crates_wait;
 extern s32 bonus_lives;
+#ifdef PORT
+/* a byte in the game (dtk symbols): a wider C type made the translated
+ * code address the wrong byte of it (little-endian layout) */
+extern u8 bonus_life_delay;
+#else
 extern s32 bonus_life_delay;
+#endif
 extern f32 bonus_lives_wait;
 extern s32 bonus_restart;
 extern s32 GameMode;
 extern s32 TimeTrial;
 extern s32 Adventure;
 extern s32 level_part_2;
+#ifdef PORT
+/* a halfword in the game (dtk symbols): a wider C type made the translated
+ * code address the wrong byte of it (little-endian layout) */
+extern u16 plr_items;
+#else
 extern u32 plr_items;
+#endif
 extern s32 boss_dead;
 extern s32 cp_iALONG;
 extern s32 cp_goto;
@@ -497,7 +534,7 @@ LAB_1:
     case 0x5d:
     case 0x5e:
               if (boss_dead == 1) {
-                if (LBIT & 0x3e00000 != 0) //goto LAB_80017f20;
+                if (PORT_W64(LBIT) & 0x3e00000 != 0) //goto LAB_80017f20;
                   d = NuVecDistSqr(p0,pAI->pos,NULL);
                   if ((index == -1) || (d < dist)) {
                     index = i;
@@ -578,7 +615,7 @@ void ResetPlayer(s32 set) {
             }
             if (((Level == 2) && (cp_iRAIL == 0)) && (cp_iALONG == 0x23)) {
                 water = 2;
-            } else if ((LBIT & 0x0000000400000040) || ((Level == 2 && start))) {
+            } else if ((PORT_W64(LBIT) & 0x0000000400000040) || ((Level == 2 && start))) {
                 water = 1;
             } else {
                 water = 0;
@@ -830,11 +867,11 @@ s32 LoadCharacterModel(s32 character, s32 level, s32* cmodel_index, s32 clist_en
             if (level == 0x28) {
                 anim = space[clist_entry].animlist;
             } else if (character == 0) {
-                if ((LBIT & 0x0000001001002000) && (level != 0x1e)) {
+                if ((PORT_W64(LBIT) & 0x0000001001002000) && (level != 0x1e)) {
                     anim = CrashAnim_GLIDER;
-                } else if ((LBIT & 0x40000) != 0) {
+                } else if ((PORT_W64(LBIT) & 0x40000) != 0) {
                     anim = CrashAnim_MOSQUITO;
-                } else if ((LBIT & 0x0000000100210801) != 0) {
+                } else if ((PORT_W64(LBIT) & 0x0000000100210801) != 0) {
                     anim = CrashAnim_ATLASPHERE;
                 } else if (level == 0x1d) {
                     anim = CrashAnim_GYRO;
@@ -843,12 +880,12 @@ s32 LoadCharacterModel(s32 character, s32 level, s32* cmodel_index, s32 clist_en
                 } else if (level == 0x2b) {
                     anim = CrashAnim_CREDITS;
                 }
-            } else if ((character == 1) && (LBIT & 0x4000000)) {
+            } else if ((character == 1) && (PORT_W64(LBIT) & 0x4000000)) {
                 anim = CocoAnim_DROPSHIP;
             }
             
             while ((anim != NULL) && (anim->file != NULL) && (anim->action >= 0) && anim->action < 0x76) {
-                if (anim->levbits & LBIT) {
+                if (PORT_W64(anim->levbits) & PORT_W64(LBIT)) {
                     if (((anim->flags & 2) != 0) && (model->anmdata[anim->action]) == 0) {
                         strcpy(tbuf, path);
                         strcat(tbuf, anim->file);
@@ -1276,7 +1313,7 @@ void UpdateCharacterIdle(struct creature_s* c, s32 character) {
                     break;
                 case 1:
                     if ((c->idle_time > c->idle_wait)) {
-                        if (((LBIT & 0x200000A1) != 0) && ((c->obj).character == 0)) {
+                        if (((PORT_W64(LBIT) & 0x200000A1) != 0) && ((c->obj).character == 0)) {
                             i = NewCharacterIdle(c, model);
                             if (i == 0) {
                                 goto StartIdle;
@@ -1586,7 +1623,7 @@ s32 DrawCharacterModel(struct CharacterModel* model,struct anim_s* anim,struct n
     
     model2 = model;
     if (model->character == 0x54) {
-        if ((LBIT & 0x0000000400000040)) {
+        if ((PORT_W64(LBIT) & 0x0000000400000040)) {
             if ((s32)CRemap[115] != -1) {
                 model2 = &CModel[(s32)CRemap[115]];
             }
@@ -2672,11 +2709,11 @@ void MovePlayer(struct creature_s *plr,struct nupad_s *pad) {
   }
   iVar4 = VEHICLECONTROL;
   if (plr->obj.vehicle != -1) {
-    if ((((LBIT & 0x00000001105252801) == 0) && (Level != 3)) &&
+    if ((((PORT_W64(LBIT) & 0x00000001105252801) == 0) && (Level != 3)) &&
               ((Level != 0x1d || (Level == 0x1c)))) {
         iVar4 = 1;
     }
-    else if (((LBIT & 0x0000000400000040) != 0) && (iVar4 == 0)) {
+    else if (((PORT_W64(LBIT) & 0x0000000400000040) != 0) && (iVar4 == 0)) {
           VEHICLECONTROL = 1;
     }
   }
@@ -2786,7 +2823,7 @@ void MovePlayer(struct creature_s *plr,struct nupad_s *pad) {
         if (plr->obj.shadow != 2000000.0f) {
           GetSurfaceInfo(&plr->obj,1,plr->obj.shadow);
         }
-        if ((LBIT & 0x0000000400000040) == 0) {
+        if ((PORT_W64(LBIT) & 0x0000000400000040) == 0) {
           plr->obj.pos.y += NuTrigTable[(s32)(dVar27 * 32768.0f) & 0xffff] +
                NuTrigTable[(s32)(dVar27 * 32768.0f) & 0xffff];
         }
@@ -4304,3 +4341,111 @@ void ResetAnimPacket(struct anim_s *anim,s32 action) {
   anim->flags = '\0';
   return;
 }
+
+#ifdef PORT
+/* debug aid (CWOC_CRELOG=1): one line per active creature per frame */
+void port_log_creatures(int frame) {
+    extern void port_log(const char *fmt, ...);
+    s32 i;
+    for (i = 1; i < 9; i++) {
+        struct creature_s *c = &Character[i];
+        if (c->used == 0 || c->on == 0)
+            continue;
+        if (c->i_aitab != -1)
+            port_log("cre ai%d type%d status%d time %.2f delay %.2f typedelay %.2f", c->i_aitab, AITab[c->i_aitab].ai_type,
+                     AITab[c->i_aitab].status, AITab[c->i_aitab].time, AITab[c->i_aitab].delay,
+                     AIType[AITab[c->i_aitab].ai_type].delay);
+        port_log("cre f%d i%d ch%d dead%d pos %.2f %.2f %.2f mom %.3f %.3f %.3f", frame, i, c->obj.character,
+                 c->obj.dead, c->obj.pos.x, c->obj.pos.y, c->obj.pos.z, c->obj.mom.x, c->obj.mom.y, c->obj.mom.z);
+    }
+}
+
+/* debug aid (CWOC_TELEPORT=x,y,z@frame): move the player once at that frame */
+void port_teleport(int frame) {
+    extern void port_log(const char *fmt, ...);
+    /* CWOC_TELEPORT="x,y,z@frame;bonus@frame;..." (bonus = the bonus round in-platform) */
+    static int parsed, nt, blog = -1;
+    static int at[8], bonus_tp[8];
+    static float tx[8], ty[8], tz[8];
+    extern struct rail_s Rail[8];
+    extern s32 Bonus, bonus_restart, bonus_finish_frame, save_bonus_crates_destroyed, bonus_lives;
+    int i;
+    if (!parsed) {
+        const char *t = getenv("CWOC_TELEPORT");
+        parsed = 1;
+        blog = getenv("CWOC_BONUSLOG") != NULL;
+        while (t != NULL && *t && nt < 8) {
+            if (sscanf(t, "bonus@%d", &at[nt]) == 1) {
+                bonus_tp[nt++] = 1;
+            } else if (sscanf(t, "%f,%f,%f@%d", &tx[nt], &ty[nt], &tz[nt], &at[nt]) == 4) {
+                bonus_tp[nt++] = 0;
+            }
+            t = strchr(t, ';');
+            if (t != NULL) t++;
+        }
+    }
+    if (blog && (frame % 15) == 0) {
+        struct creature_s *c = &Character[0];
+        extern f32 bonus_wumpa_wait, bonus_crates_wait, bonus_lives_wait;
+        if (c->obj.dead != 0)
+            port_log("bonus: wumpas %d wdelay %d wwait %.2f cwait %.2f ldelay %d lwait %.2f new_mode %d new_level %d",
+                     plr_bonus_wumpas.count, bonus_wumpa_delay, bonus_wumpa_wait, bonus_crates_wait,
+                     bonus_life_delay, bonus_lives_wait, new_mode, new_level);
+        port_log("bonus: f%d Bonus %d pos %.2f %.2f %.2f momy %.3f dead %d die %.2f/%.2f shadow %.1f ground %d surf %d restart %d bff %d crates %d lives %d",
+                 frame, Bonus, c->obj.pos.x, c->obj.pos.y, c->obj.pos.z, c->obj.mom.y, c->obj.dead,
+                 c->obj.die_time, c->obj.die_duration, c->obj.shadow, c->obj.ground, c->obj.surface_type,
+                 bonus_restart, bonus_finish_frame, save_bonus_crates_destroyed, bonus_lives);
+    }
+    for (i = 0; i < nt; i++) {
+        float x = tx[i], y = ty[i], z = tz[i];
+        struct creature_s *c = &Character[0];
+        if (frame != at[i]) continue;
+        if (bonus_tp[i]) {
+            struct rail_s *r = &Rail[5];
+            if (r->type != -1 && r->pINPLAT != NULL) {
+                struct nuvec_s *v = (struct nuvec_s *)r->pINPLAT->pts;
+                x = v->x; y = v->y + 1.0f; z = v->z;
+            } else {
+                port_log("teleport: level has no bonus rail");
+                continue;
+            }
+        }
+        c->obj.pos.x = x; c->obj.pos.y = y; c->obj.pos.z = z;
+        c->obj.oldpos = c->obj.pos;
+        port_log("teleport player to %.2f %.2f %.2f", x, y, z);
+    }
+}
+
+/* debug aid (CWOC_STRETCHLOG=1, tools/ppc2c.py HOOKS): joint scale and extent
+ * of every skinned model drawn by the translated DrawCharacterModel */
+s32 port_hook_NuHGobjRndrMtxDwa(struct NUHGOBJ_s *hgobj, struct numtx_s *wm, int nlayers, short *layers,
+                                struct numtx_s *tmtx, float **dwa) {
+    static int on = -1;
+    extern void port_log(const char *fmt, ...);
+    extern int port_frame_count(void);
+    if (on < 0) on = getenv("CWOC_STRETCHLOG") != NULL;
+    if (on && hgobj != NULL && tmtx != NULL) {
+        s32 j, n = hgobj->num_joints, jmax = 0;
+        float smin = 1e9f, smax = 0.0f, ext = 0.0f;
+        for (j = 0; j < n; j++) {
+            struct numtx_s *t = &tmtx[j];
+            float c0 = t->_00 * t->_00 + t->_01 * t->_01 + t->_02 * t->_02;
+            float c1 = t->_10 * t->_10 + t->_11 * t->_11 + t->_12 * t->_12;
+            float c2 = t->_20 * t->_20 + t->_21 * t->_21 + t->_22 * t->_22;
+            float dx = t->_30 - tmtx[0]._30, dy = t->_31 - tmtx[0]._31, dz = t->_32 - tmtx[0]._32;
+            float d = dx * dx + dy * dy + dz * dz;
+            if (c0 < smin) smin = c0;
+            if (c1 < smin) smin = c1;
+            if (c2 < smin) smin = c2;
+            if (c0 > smax) smax = c0;
+            if (c1 > smax) smax = c1;
+            if (c2 > smax) smax = c2;
+            if (d > ext) { ext = d; jmax = j; }
+        }
+        port_log("stretch f%d hobj %p nj %d s2 %.3f..%.3f ext2 %.3f j%d pos %.1f %.1f %.1f", port_frame_count(),
+                 (void *)hgobj, n, smin, smax, ext, jmax, wm ? wm->_30 : 0.0f, wm ? wm->_31 : 0.0f,
+                 wm ? wm->_32 : 0.0f);
+    }
+    return NuHGobjRndrMtxDwa(hgobj, wm, nlayers, layers, tmtx, dwa);
+}
+#endif

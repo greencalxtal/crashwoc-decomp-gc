@@ -4,6 +4,13 @@
 #include "gamelib/gcutscn.h"
 #include "gamelib/debris.h"
 #include "numath/nutrig.h"
+#ifdef PORT
+/* float arguments: must be prototyped for ARM/x86 calling conventions */
+struct nuanimdata_s; struct nuanimdata2_s; struct nuanimtime_s;
+void NuAnimDataCalcTime(struct nuanimdata_s *animdata, float time, struct nuanimtime_s *atime);
+void NuAnimData2CalcTime(struct nuanimdata2_s *animdata, float time, struct nuanimtime_s *atime);
+#endif
+
 
 #define MIN(X, Y) (((X) < (Y)) ? (X) : (Y))
 #define MAX(X, Y) (((X) > (Y)) ? (X) : (Y))
@@ -45,6 +52,10 @@ s32 PadDemoEnd;
 f32 gravdiv = 1.0f;
 
 void *renderpsdma(s32 count, struct rdata_s *rdata, struct PartHeader_testretail *setup, struct numtl_s *mtl, float time, struct numtx_s *wm);
+#ifdef PORT
+#include "port_quads.h"
+void GS_DrawQuadListSetState(int nverts, int arg1);
+#endif
 static void reverseendian32(char *value);
 static void reverseendian16(short *value);
 
@@ -144,7 +155,11 @@ s32 NuRndrGScnObj(struct nugobj_s *gobj,struct numtx_s *wm) {
   return NuRndrGobj(gobj,wm,NULL);
 }
 
-static s32* ps2_scratch_free;	// --> point to PS2_SCRATCH_BASE
+#ifdef PORT /* initialised in the DOL: provided by port_dol_data.c */
+extern s32* ps2_scratch_free;
+#else
+static s32* ps2_scratch_free;
+#endif	// --> point to PS2_SCRATCH_BASE
 unsigned char PS2_SCRATCH_BASE[16384];
 
 //MATCH NGC
@@ -159,7 +174,11 @@ s32 addrAligned;
 
     ps2_scratch_free = (s32 *)(addrAligned + sizeAligned);
     *(s32 *)(addrAligned + sizeAligned) = old;
+#ifdef PORT
+    ps2_scratch_free = (s32 *)((char *)ps2_scratch_free + 4); /* DOL: addi r9, r9, 0x4 */
+#else
     ps2_scratch_free += 4;
+#endif
     return (void *)addrAligned;
 }
 
@@ -1201,9 +1220,21 @@ void* renderpsdma(s32 count, struct rdata_s* rdata, struct PartHeader_testretail
     struct PartList_s * hpdat;
 
 
+#ifdef PORT
+    /* PORT: the calls come in runs of the same material (hub: 65 of 67 a
+     * frame). When the previous call drew with this material and nothing was
+     * drawn and no GX state changed since (port_gx_quads_state_kept), the
+     * state below is already in place: skip setting it again (~20 us a call). */
+    static struct numtl_s *ps_mtl; /* material of the last direct-path draw */
+    const s32 kept = mtl == ps_mtl && port_gx_quads_state_kept();
+    ps_mtl = NULL;
+#endif
     grav /= gravdiv;
     // GC chunks have no unpackdata header: debris starts right after dmadata
     rdeb = (struct uv1deb*)rdata->unpackdata;
+#ifdef PORT
+    if (!kept) {
+#endif
     ResetShaders();
     GS_SetAlphaCompare(4, 0);
     NuTexSetTexture(0, mtl->tid);
@@ -1216,9 +1247,18 @@ void* renderpsdma(s32 count, struct rdata_s* rdata, struct PartHeader_testretail
     }
     GS_SetAlphaCompare(4, 0);
     GS_SetZCompare(1, 0, GX_LEQUAL);
+#ifdef PORT
+    }
+#endif
     GS_EnableLighting(0);
+#ifdef PORT
+    if (!kept) {
+#endif
     SetVertexShader(0x142);
     GS_LoadWorldMatrixIdentity();
+#ifdef PORT
+    }
+#endif
     NuMtxCalcDebrisFaceOn(&debmtx);
 
     u1 = setup->u0;
@@ -1227,6 +1267,167 @@ void* renderpsdma(s32 count, struct rdata_s* rdata, struct PartHeader_testretail
     v1 = setup->v1;
 
     hpdat = setup->Data;
+#ifdef PORT
+    {
+        /* PORT: the quads go straight into the render batch as finished
+         * vertices (port_quads.h): no GX FIFO writes per vertex and no block
+         * decode (hub: 1946 quads in 67 calls cost 3.7 ms a frame that way,
+         * 5.8 ms with the state setup). The positions are the same float
+         * operations as DebMtxTransform, in the same order. */
+        const float m00 = debmtx._00, m01 = debmtx._01, m02 = debmtx._02;
+        const float m10 = debmtx._10, m11 = debmtx._11, m12 = debmtx._12;
+        const float m20 = debmtx._20, m21 = debmtx._21, m22 = debmtx._22;
+        const float wx = wm->_30, wy = wm->_31, wz = wm->_32;
+        struct uv1deb *rd;
+        struct uv1deb *act[32];
+        float ael[32];
+        s32 aix[32];
+        PortQuadVtx *qv = NULL;
+        s32 nq = 0, w = 0;
+        /* first pass: expire and collect the live particles, and start loading
+         * their shape entries (the particle data is usually not in the cache:
+         * ~1 us per particle when the loop waited for it) */
+        __builtin_prefetch(rdeb);
+        __builtin_prefetch(rdeb + 2);
+        for (i = 0, rd = rdeb; i < 32; i++, rd++) {
+            __builtin_prefetch(rd + 4);
+            if (rd->etime < 0.0f) {
+                continue;
+            }
+            elapsed = (time - rd->time);
+            index = (rd->etime * elapsed);
+            if (index > 0x3FU) {
+                rd->etime = -1.0f;
+                continue;
+            }
+            __builtin_prefetch(&hpdat[index]);
+            act[nq] = rd;
+            ael[nq] = elapsed;
+            aix[nq] = index;
+            nq++;
+        }
+        if (nq > 0) {
+            if (!kept) {
+                GS_DrawQuadListSetState(nq * 4, 1);
+            }
+            qv = port_gx_quads_begin(nq);
+        }
+        if (nq == 0 || qv != NULL) {
+            float tx = debmtx._30, ty = debmtx._31, tz = debmtx._32;
+            for (w = 0; w < nq; w++) {
+                float f11, x0, y0, z0, x1, y1, z1, x2, y2, z2;
+                const struct nuvec_s *vt;
+                u32 c;
+                s32 k;
+                PortQuadVtx *o = qv + w * 4;
+                rd = act[w];
+                elapsed = ael[w];
+                __builtin_prefetch(o + 8);
+                f11 = grav * elapsed;
+                pdat = &hpdat[aix[w]];
+                vt = pdat->vt;
+                tx = (rd->mx * elapsed + rd->x) + wx;
+                tz = (rd->mz * elapsed + rd->z) + wz;
+                ty = f11 * elapsed + ((rd->my * elapsed + rd->y) + wy);
+                x0 = vt[0].x * m00 + vt[0].y * m10 + vt[0].z * m20 + tx;
+                y0 = vt[0].x * m01 + vt[0].y * m11 + vt[0].z * m21 + ty;
+                z0 = vt[0].x * m02 + vt[0].y * m12 + vt[0].z * m22 + tz;
+                x1 = vt[1].x * m00 + vt[1].y * m10 + vt[1].z * m20 + tx;
+                y1 = vt[1].x * m01 + vt[1].y * m11 + vt[1].z * m21 + ty;
+                z1 = vt[1].x * m02 + vt[1].y * m12 + vt[1].z * m22 + tz;
+                x2 = vt[2].x * m00 + vt[2].y * m10 + vt[2].z * m20 + tx;
+                y2 = vt[2].x * m01 + vt[2].y * m11 + vt[2].z * m21 + ty;
+                z2 = vt[2].x * m02 + vt[2].y * m12 + vt[2].z * m22 + tz;
+                /* GX colour bytes r, g, b, a from the ARGB word */
+                c = (u32)pdat->colour;
+                c = (c & 0xFF00FF00u) | ((c >> 16) & 0xFFu) | ((c & 0xFFu) << 16);
+                o[0].pos[0] = x0; o[0].pos[1] = y0; o[0].pos[2] = z0;
+                o[1].pos[0] = x1; o[1].pos[1] = y1; o[1].pos[2] = z1;
+                o[2].pos[0] = x2; o[2].pos[1] = y2; o[2].pos[2] = z2;
+                o[3].pos[0] = (x2 - x1) + x0; o[3].pos[1] = (y2 - y1) + y0; o[3].pos[2] = (z2 - z1) + z0;
+                o[0].tex[0] = u1; o[0].tex[1] = v1;
+                o[1].tex[0] = u1; o[1].tex[1] = v2;
+                o[2].tex[0] = u2; o[2].tex[1] = v2;
+                o[3].tex[0] = u2; o[3].tex[1] = v1;
+                for (k = 0; k < 4; k++) {
+                    o[k].nrm[0] = o[k].nrm[1] = o[k].nrm[2] = 0.0f;
+                    memcpy(o[k].clr, &c, 4);
+                }
+            }
+            rdeb += 32;
+            debmtx._30 = tx;
+            debmtx._31 = ty;
+            debmtx._32 = tz;
+            if (qv != NULL) {
+                port_gx_quads_end(w);
+                ps_mtl = mtl;
+            }
+            {
+                extern unsigned port_ps_calls, port_ps_quads;
+                port_ps_calls++;
+                port_ps_quads += w;
+            }
+            GS_EnableLighting(1);
+            return rdeb;
+        }
+    }
+    {
+        /* recording GX calls (port_gx_quads_begin said no): one GX block per
+         * call instead of one per quad (a GXBegin costs a block decode) */
+        struct nuvec_s qp[32][4];
+        u32 qc[32];
+        s32 nq = 0;
+        for (i = 0; i < 32; i++) {
+            if (rdeb->etime < 0.0f) {
+                rdeb++;
+                continue;
+            }
+            elapsed = (time - rdeb->time);
+            index = (rdeb->etime * elapsed);
+            if (index > 0x3FU) {
+                rdeb->etime = -1.0f;
+                rdeb++;
+                continue;
+            }
+            {
+                float f11 = grav * elapsed;
+                struct nuvec_s *q = qp[nq];
+                pdat = &hpdat[index];
+                pdatpt = pdat->vt;
+                debmtx._30 = (rdeb->mx * elapsed + rdeb->x) + wm->_30;
+                debmtx._32 = (rdeb->mz * elapsed + rdeb->z) + wm->_32;
+                debmtx._31 = f11 * elapsed + ((rdeb->my * elapsed + rdeb->y) + wm->_31);
+                rdeb++;
+                DebMtxTransform(&q[0], &pdatpt[0]);
+                DebMtxTransform(&q[1], &pdatpt[1]);
+                DebMtxTransform(&q[2], &pdatpt[2]);
+                q[3].x = (q[2].x - q[1].x) + q[0].x;
+                q[3].y = (q[2].y - q[1].y) + q[0].y;
+                q[3].z = (q[2].z - q[1].z) + q[0].z;
+                qc[nq++] = (u32)pdat->colour;
+            }
+        }
+        {
+            extern unsigned port_ps_calls, port_ps_quads;
+            port_ps_calls++;
+            port_ps_quads += nq;
+        }
+        if (nq > 0) {
+            GS_DrawQuadListBeginBlock(nq * 4, 1);
+            for (i = 0; i < nq; i++) {
+                u32 c = qc[i];
+                GS_SetQuadListRGBA(c >> 0x10 & 0xff, c >> 8 & 0xff, c & 0xff, (c >> 0x18) & 0xff);
+                GS_DrawQuadListSetVert((struct _GS_VECTOR3*)&qp[i][0], u1, v1);
+                GS_DrawQuadListSetVert((struct _GS_VECTOR3*)&qp[i][1], u1, v2);
+                GS_DrawQuadListSetVert((struct _GS_VECTOR3*)&qp[i][2], u2, v2);
+                GS_DrawQuadListSetVert((struct _GS_VECTOR3*)&qp[i][3], u2, v1);
+            }
+            GS_DrawQuadListEndBlock();
+        }
+        GS_EnableLighting(1);
+        return rdeb;
+    }
+#endif
     for (i = 0; i < 32; i++) {
         float zero = 0.0f;
         float neg_one = -1.0f;
@@ -1435,8 +1636,16 @@ static s32 XboxEffectSystemInitialised;
 void InitXboxEffectSystem(s32 Level)
 {
   if (XboxEffectSystemInitialised == 0) {
+#ifdef PORT
+    /* the DOL calls both (InitXboxEffectSystem @ 0x800C595C); without them the
+     * caustic textures, the per-level default shader and the haze materials never exist */
+    extern void InitialiseShaders(s32 Level); extern void NuHazeInit(void);
+    InitialiseShaders(Level);
+    NuHazeInit();
+#else
     //InitialiseShaders();
     //NuHazeInit();
+#endif
     NuWaterInit();
     NuGlassInit();
     XboxEffectSystemInitialised = 1;
@@ -1456,8 +1665,14 @@ void InitXboxGSceneEffects(struct nugscn_s *gsc,union variptr_u *buffer,union va
 void CloseXboxEffectSystem(void)
 {
   if (XboxEffectSystemInitialised != 0) {
+#ifdef PORT
+    extern void CloseShaders(void); extern void NuHazeClose(void);
+    CloseShaders();
+    NuHazeClose();
+#else
     //CloseShaders();
     //NuHazeClose();
+#endif
     NuWaterClose();
     NuGlassClose();
     XboxEffectSystemInitialised = 0;
@@ -1499,6 +1714,18 @@ void NuSceneAverageTextureSpaceVerts(struct nuscene_s *scene) {
 
     gsc = scene->gscene;
     numinst = gsc->numinstance;
+#ifdef PORT
+    /* PORT: every pair of instances (numinst^2 transforms and distances: 3.1 s
+     * of the jungle_r load on the Vita) only to call
+     * NuGobjAverageTextureSpaceVerts, which walks lists and does nothing (in
+     * the DOL too). What stays observable is the last pair's index in the
+     * globals, which nothing reads: set them the same way and skip the rest. */
+    if (numinst > 0) {
+        globalix1 = numinst - 1;
+        globalix2 = numinst - 1;
+    }
+    return;
+#endif
         for(ix1 = 0; ix1 < numinst; ix1++) {
                 for(ix2 = 0; ix2 < numinst; ix2++) {
                     globalix1 = ix1;

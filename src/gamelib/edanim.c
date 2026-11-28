@@ -376,6 +376,9 @@ s32 edanimFileLoad(char *file) {
               AnimParams[i].particle_rate[j] = EdFileReadInt();
               AnimParams[i].particle_switch[j] = EdFileReadInt();
               EdFileRead(&AnimParams[i].particle_offset[j],0xc);
+#ifdef PORT
+              port_swap32(&AnimParams[i].particle_offset[j], (0xc) / 4);
+#endif
               if (version > 2) {
                 AnimParams[i].particle_emitrotz[j] = EdFileReadShort();
                 AnimParams[i].particle_emitroty[j] = EdFileReadShort();
@@ -390,6 +393,9 @@ s32 edanimFileLoad(char *file) {
               EdFileReadInt();
               EdFileReadInt();
               EdFileRead(&dummyvec,0xc);
+#ifdef PORT
+              port_swap32(&dummyvec, (0xc) / 4);
+#endif
               if (2 < version) {
                 EdFileReadShort();
                 EdFileReadShort();
@@ -408,12 +414,18 @@ s32 edanimFileLoad(char *file) {
                 AnimParams[i].sound_type[j] = EdFileReadInt();
                 AnimParams[i].sound_time[j] = EdFileReadFloat();
                 EdFileRead(&AnimParams[i].sound_offset[j],0xc);
+#ifdef PORT
+                port_swap32(&AnimParams[i].sound_offset[j], (0xc) / 4);
+#endif
             }
             for(j = 0; j < dummyreads; j++) {
                 EdFileRead(dummyname,0x10);
                 EdFileReadInt();
                 EdFileReadFloat();
                 EdFileRead(&dummyvec,0xc);
+#ifdef PORT
+                port_swap32(&dummyvec, (0xc) / 4);
+#endif
             }
           }
           AnimParams[i].terrplatid = FindPlatInst(edanimLookupInstanceIndex(AnimParams[i].objid));

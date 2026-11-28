@@ -16,20 +16,49 @@ struct nuvec_s* edmainQueryLocVec(void) {
 }
 
 //MATCH GCN
+#ifndef PORT /* duplicate of the DOL-backed definition in another unit */
 unsigned long timeGetTime(void) {
 	return 0;
     //return OSGetTick(); //SDK GCN
 }
+#endif
 
 //MATCH GCN
 int tbsetCreate(int* cols) {
     return 0;
 }
 
+#ifdef PORT
+/* the game's timing bars feed the port's per-phase profile (port_video.c) */
+extern unsigned long long port_prof_now(void);
+unsigned long long port_tb_us[40];
+unsigned long long port_tb_nest[40]; /* mtlrender (slot 33) time spent inside each slot */
+unsigned long long port_tb_gx[40];   /* GX emulation on the game thread inside each slot, passes excluded */
+unsigned int port_tb_n[40];
+static unsigned long long port_tb_t0[40], port_tb_m0[40], port_tb_mtl;
+static unsigned long long port_tb_g0[40], port_tb_gm0[40], port_tb_gxmtl;
+extern unsigned long long port_prof_gx_total(void);
+#endif
+
 //MATCH GCN
 void tbslotBegin(int tbh, int slotix) {
     unsigned long time;
 
+#ifdef PORT
+    if (slotix == 31) {
+        /* the HUD scene starts: the port draws the 3D below it at a lower
+         * resolution (CWOC_RES3D) and the HUD at the native one */
+        extern void port_gx_hud_begin(void);
+        port_gx_hud_begin();
+    }
+    if ((unsigned)slotix < 40) {
+        port_tb_t0[slotix] = port_prof_now();
+        port_tb_m0[slotix] = port_tb_mtl;
+        port_tb_g0[slotix] = port_prof_gx_total();
+        port_tb_gm0[slotix] = port_tb_gxmtl;
+    }
+    return;
+#endif
     time = timeGetTime();
     timers[slotix].start = time;
 }
@@ -40,6 +69,29 @@ void tbslotEnd(int tbh, int slotix) {
     unsigned long time;
     unsigned long elapsed;
 
+#ifdef PORT
+    if (slotix == 9) {
+        /* main (translated from the PowerPC code): the world scene's drawing
+         * is done, NuWaterRender and its NuRndrEndScene come next. From here
+         * the GX thread records the rest of the frame (gx_rec.inc) */
+        extern void port_gx_rec_tail(void);
+        port_gx_rec_tail();
+    }
+    if ((unsigned)slotix < 40) {
+        unsigned long long el = port_prof_now() - port_tb_t0[slotix];
+        port_tb_us[slotix] += el;
+        port_tb_n[slotix]++;
+        unsigned long long g = port_prof_gx_total() - port_tb_g0[slotix];
+        if (slotix == 33) {
+            port_tb_mtl += el;
+            port_tb_gxmtl += g;
+        } else {
+            port_tb_nest[slotix] += port_tb_mtl - port_tb_m0[slotix];
+            port_tb_gx[slotix] += g - (port_tb_gxmtl - port_tb_gm0[slotix]);
+        }
+    }
+    return;
+#endif
     time = timeGetTime();
     avg = timers[slotix].average;
     elapsed = time - timers[slotix].start;
@@ -51,6 +103,9 @@ void tbslotEnd(int tbh, int slotix) {
 //MATCH GCN
 void DBTimerStart(int index) {
     unsigned long time;
+#ifdef PORT
+    return; /* debug timers only: reading the clock is a syscall on Vita */
+#endif
 
     time = timeGetTime();
     DBTimers[index].start = time;
@@ -62,6 +117,9 @@ void DBTimerEnd(int index) {
     unsigned long avg;
     unsigned long time;
     unsigned long elapsed;
+#ifdef PORT
+    return;
+#endif
 
     time = timeGetTime();
     avg = DBTimers[index].average;
@@ -165,10 +223,18 @@ struct D3DTexture* NudxTx_Create(struct nutex_s* texture, s32 rendertargetflag) 
                 *outbits = data2;
                 inbits16++;
                 inbits8 = (unsigned char*)outbits;
+#ifdef PORT /* GS_TexCreateNU reads these as u32 values: swap value bytes 0 and 2
+             (what swapping memory bytes 1 and 3 does on big-endian) */
+                ix = inbits8[0];
+                data2 = inbits8[2];
+                inbits8[2] = ix;
+                inbits8[0] = data2;
+#else
                 ix = inbits8[1];
                 data2 = inbits8[3];
                 inbits8[3] = ix;
                 inbits8[1] = data2;
+#endif
                 outbits++;
             }
             outline += width;
@@ -187,10 +253,18 @@ struct D3DTexture* NudxTx_Create(struct nutex_s* texture, s32 rendertargetflag) 
                 data += 0xff000000;
                 *outbits = data;
                 inbits8 = (unsigned char*)outbits;
+#ifdef PORT /* GS_TexCreateNU reads these as u32 values: swap value bytes 0 and 2
+             (what swapping memory bytes 1 and 3 does on big-endian) */
+                ix = inbits8[0];
+                data2 = inbits8[2];
+                inbits8[2] = ix;
+                inbits8[0] = data2;
+#else
                 ix = inbits8[1];
                 data2 = inbits8[3];
                 inbits8[3] = ix;
                 inbits8[1] = data2;
+#endif
                 outbits++;
             }
             outline += width;

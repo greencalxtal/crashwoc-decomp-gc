@@ -63,5 +63,12 @@ void SS_Update(int vol) {
     }
 
     DTKSetVolume(vol, vol);
+#ifdef PORT
+    /* On the GameCube the AX callback (ax_demo_callback) runs every 5 ms and frees
+     * voices that are stopped, including the one SS_PlaySFX leaves acquired but
+     * unstarted (sound not in the bank: no sound entry). Run it here too so
+     * SS_UpdateSFX never sees such an entry (it reads the NULL sound entry). */
+    { extern void port_audio_ax_callback(void); port_audio_ax_callback(); }
+#endif
     SS_UpdateSFX();
 }

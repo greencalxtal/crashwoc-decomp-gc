@@ -307,6 +307,97 @@ void NuMtxSetRotateXYZ(struct Mtx* m, s32 a[3])
 	m->m44 = 1.00000000;
 }
 
+#if defined(PORT) && defined(__ARM_NEON)
+#include <arm_neon.h>
+/* PORT: NEON with the same products and the same order of the sums as the C
+ * below (NEON multiply-accumulate rounds like the scalar code, and FZ is on
+ * either way): identical results, a fraction of the time. Every row is
+ * loaded before anything is stored (dest may be a or b). */
+void NuMtxMul(struct Mtx* dest, struct Mtx* a, struct Mtx* b)
+{
+	const float32x4_t b1 = vld1q_f32(&b->m11), b2 = vld1q_f32(&b->m21), b3 = vld1q_f32(&b->m31), b4 = vld1q_f32(&b->m41);
+	const float a11 = a->m11, a12 = a->m12, a13 = a->m13, a21 = a->m21, a22 = a->m22, a23 = a->m23;
+	const float a31 = a->m31, a32 = a->m32, a33 = a->m33, a41 = a->m41, a42 = a->m42, a43 = a->m43;
+	float32x4_t r1 = vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(b3, a13), b1, a11), b2, a12);
+	float32x4_t r2 = vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(b3, a23), b1, a21), b2, a22);
+	float32x4_t r3 = vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(b3, a33), b1, a31), b2, a32);
+	float32x4_t r4 = vaddq_f32(vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(b3, a43), b1, a41), b2, a42), b4);
+	r1 = vsetq_lane_f32(0.0f, r1, 3);
+	r2 = vsetq_lane_f32(0.0f, r2, 3);
+	r3 = vsetq_lane_f32(0.0f, r3, 3);
+	r4 = vsetq_lane_f32(1.0f, r4, 3);
+	vst1q_f32(&gm.m11, r1); vst1q_f32(&gm.m21, r2); vst1q_f32(&gm.m31, r3); vst1q_f32(&gm.m41, r4);
+	vst1q_f32(&dest->m11, r1); vst1q_f32(&dest->m21, r2); vst1q_f32(&dest->m31, r3); vst1q_f32(&dest->m41, r4);
+}
+
+void NuMtxMulH(struct Mtx* dest, struct Mtx* a, struct Mtx* b)
+{
+	const float32x4_t b1 = vld1q_f32(&b->m11), b2 = vld1q_f32(&b->m21), b3 = vld1q_f32(&b->m31), b4 = vld1q_f32(&b->m41);
+	const float32x4_t ar1 = vld1q_f32(&a->m11), ar2 = vld1q_f32(&a->m21), ar3 = vld1q_f32(&a->m31), ar4 = vld1q_f32(&a->m41);
+#define MULH_ROW(ar) vmlaq_n_f32(vmlaq_n_f32(vmlaq_n_f32(vmulq_n_f32(b4, vgetq_lane_f32(ar, 3)), b3, vgetq_lane_f32(ar, 2)), \
+                                             b1, vgetq_lane_f32(ar, 0)), b2, vgetq_lane_f32(ar, 1))
+	const float32x4_t r1 = MULH_ROW(ar1), r2 = MULH_ROW(ar2), r3 = MULH_ROW(ar3), r4 = MULH_ROW(ar4);
+#undef MULH_ROW
+	vst1q_f32(&gm.m11, r1); vst1q_f32(&gm.m21, r2); vst1q_f32(&gm.m31, r3); vst1q_f32(&gm.m41, r4);
+	vst1q_f32(&dest->m11, r1); vst1q_f32(&dest->m21, r2); vst1q_f32(&dest->m31, r3); vst1q_f32(&dest->m41, r4);
+}
+#define PORT_NEON_MTXMUL 1
+
+/* startup check (port_gx_init): the NEON versions against the original
+ * scalar formulas, bit for bit, on pseudo-random matrices */
+static float st_rnd(unsigned *x) {
+	*x = *x * 1664525u + 1013904223u;
+	return ((float)(int)(*x >> 8) / 8388608.0f - 1.0f) * (float)(1 + (*x & 7) * 37);
+}
+int port_mtx_selftest(void) {
+	unsigned x = 12345u;
+	int t, i, bad = 0;
+	for (t = 0; t < 2000; t++) {
+		struct Mtx a, b, r1, r2;
+		float *pa = &a.m11, *pb = &b.m11;
+		for (i = 0; i < 16; i++) { pa[i] = st_rnd(&x); pb[i] = st_rnd(&x); }
+		NuMtxMulH(&r1, &a, &b);
+		r2.m11 = a.m14 * b.m41 + a.m13 * b.m31 + a.m11 * b.m11 + a.m12 * b.m21;
+		r2.m12 = a.m14 * b.m42 + a.m13 * b.m32 + a.m11 * b.m12 + a.m12 * b.m22;
+		r2.m13 = a.m14 * b.m43 + a.m13 * b.m33 + a.m11 * b.m13 + a.m12 * b.m23;
+		r2.m14 = a.m14 * b.m44 + a.m13 * b.m34 + a.m11 * b.m14 + a.m12 * b.m24;
+		r2.m21 = a.m24 * b.m41 + a.m23 * b.m31 + a.m21 * b.m11 + a.m22 * b.m21;
+		r2.m22 = a.m24 * b.m42 + a.m23 * b.m32 + a.m21 * b.m12 + a.m22 * b.m22;
+		r2.m23 = a.m24 * b.m43 + a.m23 * b.m33 + a.m21 * b.m13 + a.m22 * b.m23;
+		r2.m24 = a.m24 * b.m44 + a.m23 * b.m34 + a.m21 * b.m14 + a.m22 * b.m24;
+		r2.m31 = a.m34 * b.m41 + a.m33 * b.m31 + a.m31 * b.m11 + a.m32 * b.m21;
+		r2.m32 = a.m34 * b.m42 + a.m33 * b.m32 + a.m31 * b.m12 + a.m32 * b.m22;
+		r2.m33 = a.m34 * b.m43 + a.m33 * b.m33 + a.m31 * b.m13 + a.m32 * b.m23;
+		r2.m34 = a.m34 * b.m44 + a.m33 * b.m34 + a.m31 * b.m14 + a.m32 * b.m24;
+		r2.m41 = a.m44 * b.m41 + a.m43 * b.m31 + a.m41 * b.m11 + a.m42 * b.m21;
+		r2.m42 = a.m44 * b.m42 + a.m43 * b.m32 + a.m41 * b.m12 + a.m42 * b.m22;
+		r2.m43 = a.m44 * b.m43 + a.m43 * b.m33 + a.m41 * b.m13 + a.m42 * b.m23;
+		r2.m44 = a.m44 * b.m44 + a.m43 * b.m34 + a.m41 * b.m14 + a.m42 * b.m24;
+		if (memcmp(&r1, &r2, sizeof(r1))) bad++;
+		NuMtxMul(&r1, &a, &b);
+		r2.m11 = a.m13 * b.m31 + a.m11 * b.m11 + a.m12 * b.m21;
+		r2.m12 = a.m13 * b.m32 + a.m11 * b.m12 + a.m12 * b.m22;
+		r2.m13 = a.m13 * b.m33 + a.m11 * b.m13 + a.m12 * b.m23;
+		r2.m14 = 0.0f;
+		r2.m21 = a.m23 * b.m31 + a.m21 * b.m11 + a.m22 * b.m21;
+		r2.m22 = a.m23 * b.m32 + a.m21 * b.m12 + a.m22 * b.m22;
+		r2.m23 = a.m23 * b.m33 + a.m21 * b.m13 + a.m22 * b.m23;
+		r2.m24 = 0.0f;
+		r2.m31 = a.m33 * b.m31 + a.m31 * b.m11 + a.m32 * b.m21;
+		r2.m32 = a.m33 * b.m32 + a.m31 * b.m12 + a.m32 * b.m22;
+		r2.m33 = a.m33 * b.m33 + a.m31 * b.m13 + a.m32 * b.m23;
+		r2.m34 = 0.0f;
+		r2.m41 = a.m43 * b.m31 + a.m41 * b.m11 + a.m42 * b.m21 + b.m41;
+		r2.m42 = a.m43 * b.m32 + a.m41 * b.m12 + a.m42 * b.m22 + b.m42;
+		r2.m43 = a.m43 * b.m33 + a.m41 * b.m13 + a.m42 * b.m23 + b.m43;
+		r2.m44 = 1.0f;
+		if (memcmp(&r1, &r2, sizeof(r1))) bad++;
+	}
+	return bad;
+}
+#endif
+
+#ifndef PORT_NEON_MTXMUL
 void NuMtxMul(struct Mtx* dest, struct Mtx* a, struct Mtx* b)
 {
 	gm.m11 = a->m13 * b->m31 + a->m11 * b->m11 + a->m12 * b->m21;
@@ -378,6 +469,8 @@ void NuMtxMulH(struct Mtx* dest, struct Mtx* a, struct Mtx* b)
 	dest->m43 = gm.m43;
 	dest->m44 = gm.m44;
 }
+
+#endif /* PORT_NEON_MTXMUL */
 
 void NuMtxMulR(struct Mtx* dest, struct Mtx* a, struct Mtx* b)
 {

@@ -189,6 +189,19 @@ void CloseClouds() {
 void DoClouds(s32 paused) {
   struct numtx_s *m;
   s32 i;
+#ifdef PORT
+  extern void tbslotBegin(int tbh, int slotix);
+  extern void tbslotEnd(int tbh, int slotix);
+  void DoClouds_port(s32 paused);
+  tbslotBegin(0, 35); /* port profile: clouds/snow */
+  DoClouds_port(paused);
+  tbslotEnd(0, 35);
+}
+
+void DoClouds_port(s32 paused) {
+  struct numtx_s *m;
+  s32 i;
+#endif
   
   if (disable_clouds == 0) {
     NuCameraEnableClipping(0);

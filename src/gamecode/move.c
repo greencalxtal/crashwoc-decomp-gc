@@ -51,9 +51,17 @@ struct chase_s {
   float fALONG;
 };
 
+#ifdef PORT /* full layout (16 bytes): GDeb[] is indexed here */
+struct gdeb_s {
+    s32 i;
+    char *name;
+    u64 levbits;
+};
+#else
 struct gdeb_s {
   s32 i;
 };
+#endif
 
 struct tersurface_s {
   f32 friction;
@@ -1034,7 +1042,7 @@ void CheckGates(struct obj_s* obj) {
     if ((TimeTrial == 0) && (SplTab[28].spl != NULL)) {
         spl = SplTab[28].spl;
         for (i = 0, j = 1; i < GATECOUNT; i++, j += 2) {
-            if ((gate_bits & (1 << i)) == 0) {
+            if ((PORT_W64(gate_bits) & (1 << i)) == 0) {
                 p0 = (struct nuvec_s*)(spl->pts + ((j * 1) * spl->ptsize));
                 p1 = (struct nuvec_s*)(spl->pts + ((i * 2) * spl->ptsize));
                 
@@ -1045,7 +1053,7 @@ void CheckGates(struct obj_s* obj) {
                 }
                 if (iVar4 == 2) {
                     sfx = 0x36;
-                    gate_bits |= 1 << i;
+                    gate_bits |= PORT_W64((u64)(1 << i));
                     plr_gates++;
                     if (plr_gates == GATECOUNT) {
                         if ((Level == 5) && ((Game.level[0].flags & 0x20) == 0)) {

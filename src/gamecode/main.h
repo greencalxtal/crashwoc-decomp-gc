@@ -529,7 +529,13 @@ struct nulnkhdr_s
     struct nulnkhdr_s* succ; // Offset: 0x4, DWARF: 0x14653C
     struct nulnkhdr_s* prev; // Offset: 0x8, DWARF: 0x146568
     unsigned short id; // Offset: 0xC, DWARF: 0x146594
+#ifdef PORT
+/* bitfields declared in reverse so a little-endian unit holds the same value as on GameCube */
+    unsigned short : 15; /* PORT: pad so the value matches the big-endian bit positions */
     unsigned short used : 1; // Offset: 0xE, DWARF: 0x1465B9, Bit Offset: 0, Bit Size: 1
+#else
+    unsigned short used : 1; // Offset: 0xE, DWARF: 0x1465B9, Bit Offset: 0, Bit Size: 1
+#endif
 };
 
 // Size: 0x10, DWARF: 0x1463F8
