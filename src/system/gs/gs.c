@@ -432,6 +432,13 @@ void GS_SetLightingMatrix(struct _GSMATRIX *mtx) {
   memcpy(&local_50, mtx, sizeof(struct _GSMATRIX));
   MatReorder(&local_50);
   memcpy(&local_b0, &local_50, sizeof(float) * 12);
+#ifdef PORT
+  /* a singular matrix (a model scaled to 0): PSMTXInverse writes nothing and
+   * the original loads whatever the stack held (different in every build:
+   * CWOC_DRAWHASH compares builds); the geometry is degenerate, so the
+   * normals never reach a pixel. Zeros instead. */
+  memset(&local_b0[3][0], 0, sizeof(float) * 12);
+#endif
   PSMTXInverse(&local_b0,&local_b0[3][0]);
   PSMTXTranspose(&local_b0[3][0],&local_b0);
   GXLoadNrmMtxImm(&local_b0,0);
