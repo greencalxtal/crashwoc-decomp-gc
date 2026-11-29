@@ -417,6 +417,32 @@ switchD_800fa714_caseD_7:
 }
 #endif
 
+#ifdef PORT
+/* PORT: the first texture whose id is nuid, or NULL, as the linear searches
+ * below find it (76-byte entries over every texture: 0.4-0.9 ms a frame each
+ * in GS_TexSelect, and GS_ChangeTextureStates runs twice per material).
+ * Remembers where each id was found; an entry is used only while it still
+ * holds that id (textures are appended, so no earlier copy can appear),
+ * otherwise the search runs as before. */
+static struct _GS_TEXTURE *gs_tex_find(s32 nuid) {
+  static int cache_id[4096], cache_ix[4096];
+  int h = nuid & 4095;
+  int ix = cache_ix[h];
+  u32 i;
+  struct _GS_TEXTURE *t;
+  if (cache_id[h] == nuid + 1 && (u32)ix < (u32)GS_NumTextures && GS_TexList[ix].NUID == nuid)
+    return &GS_TexList[ix];
+  for (i = 0, t = GS_TexList; i < GS_NumTextures; i++, t++) {
+    if (t->NUID == nuid) {
+      cache_id[h] = nuid + 1;
+      cache_ix[h] = (int)i;
+      return t;
+    }
+  }
+  return NULL;
+}
+#endif
+
 //MATCH NGC
 void GS_ChangeTextureStates(int id) {
   u32 i;
@@ -425,6 +451,21 @@ void GS_ChangeTextureStates(int id) {
   
   st = TexStages[id];
   st--;
+#ifdef PORT
+  {
+    /* CWOC_WRAPCACHE=0: search every time */
+    static int on = -1;
+    if (on < 0) on = !(getenv("CWOC_WRAPCACHE") && getenv("CWOC_WRAPCACHE")[0] == '0');
+    if (on) {
+      texlist = gs_tex_find(st);
+      if (texlist != NULL) {
+        GXInitTexObjWrapMode(&texlist->Tex,GS_TexWrapMode_s[id],GS_TexWrapMode_t[id]);
+        GXLoadTexObj(&texlist->Tex,id);
+      }
+      return;
+    }
+  }
+#endif
   texlist = GS_TexList;
   for(i = 0; i < GS_NumTextures; i++) {
       if (texlist->NUID == st) {
@@ -511,25 +552,21 @@ void GS_TexSelect(enum _GXTevStageID stage,s32 NUID) {
     if (NUID - 0x270eU > 1) {
     NUID--;
 #ifdef PORT
-    /* PORT: the linear search over every texture (76-byte entries) cost
-     * 0.4-0.9 ms a frame of the game thread (it runs on every material
-     * change). Remember where each id was found; an entry is used only
-     * while it still holds that id, otherwise the search runs as before. */
+    /* PORT: cached lookup (gs_tex_find) instead of the linear search, which
+     * runs on every material change */
     {
-      static int cache_id[4096], cache_ix[4096], on = -1;
-      int h = NUID & 4095;
-      int ix = cache_ix[h];
+      static int on = -1;
       if (on < 0) on = !(getenv("CWOC_TEXCACHE") && getenv("CWOC_TEXCACHE")[0] == '0'); /* 0: search every time */
-      if (on && cache_id[h] == NUID + 1 && (u32)ix < (u32)GS_NumTextures && GS_TexList[ix].NUID == NUID) {
-        pTex = &GS_TexList[ix];
-        GXInitTexObjWrapMode(&pTex->Tex,GS_TexWrapMode_s[stage],GS_TexWrapMode_t[stage]);
-        GXLoadTexObj(&pTex->Tex,stage);
-        return;
+      if (on) {
+        pTex = gs_tex_find(NUID);
+        if (pTex != NULL) {
+          GXInitTexObjWrapMode(&pTex->Tex,GS_TexWrapMode_s[stage],GS_TexWrapMode_t[stage]);
+          GXLoadTexObj(&pTex->Tex,stage);
+          return;
+        }
       }
-      for(i = 0; (u32)i < (u32)GS_NumTextures; i++, pTex++) {
+      else for(i = 0; (u32)i < (u32)GS_NumTextures; i++, pTex++) {
         if (pTex->NUID == NUID) {
-          cache_id[h] = NUID + 1;
-          cache_ix[h] = i;
           GXInitTexObjWrapMode(&pTex->Tex,GS_TexWrapMode_s[stage],GS_TexWrapMode_t[stage]);
           GXLoadTexObj(&pTex->Tex,stage);
           return;
