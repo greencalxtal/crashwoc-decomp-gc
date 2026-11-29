@@ -45,6 +45,135 @@ static const unsigned long D3DDIRTYFROMTEXTURESTATE[22] = {
 s32 initialised = 0;
 s32 nummtls = 0;
 struct nusysmtl_s* smlist = 0;
+#ifdef PORT
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+/* PORT: the static and dynamic passes of every NuMtlRender (~7 a frame)
+ * walked all the level's materials (smlist, scattered 0x6c-byte nodes: a
+ * cache miss each) to find the few with something to draw. Two sets, in
+ * smlist order, keep the candidates: SMW_R the materials whose rndrlist got
+ * an item (NuMtlAddRndrItem, the only writer), SMW_D those with a dynamic
+ * buffer (geom2d/geom3d, made only by NuMtlGet2d/3dBuffer, kept until the
+ * material is destroyed). The passes visit only those, in the same order,
+ * with the original per-material code. Rebuilt from smlist whenever it
+ * changes. CWOC_SMWALK=0: the full walks; =2: the full walks too, logging
+ * how often a material with work was missing from its set. */
+#define SMW_R 0
+#define SMW_D 1
+static int smw_mode = -1;
+static unsigned smw_ver = 1, smw_built;
+static struct nusysmtl_s **smw_arr;
+static int smw_n, smw_cap, smw_hcap;
+static int *smw_hash; /* open addressing: index into smw_arr, -1 empty */
+static unsigned *smw_bits[2];
+static int smw_words;
+static int smw_cur[2];
+
+static inline unsigned smw_h(const void *p) { return ((unsigned)(uintptr_t)p * 2654435761u) >> 12; }
+
+static void smw_build(void) {
+  struct nusysmtl_s *sm;
+  int n = 0, i;
+  for (sm = smlist; sm != NULL; sm = sm->next) n++;
+  if (n > smw_cap) {
+    smw_cap = n + 64;
+    smw_arr = (struct nusysmtl_s **)realloc(smw_arr, smw_cap * sizeof(*smw_arr));
+  }
+  if (n * 2 > smw_hcap) {
+    smw_hcap = 1024;
+    while (smw_hcap < n * 2) smw_hcap *= 2;
+    smw_hash = (int *)realloc(smw_hash, smw_hcap * sizeof(int));
+  }
+  memset(smw_hash, 0xff, smw_hcap * sizeof(int));
+  if ((n + 31) / 32 > smw_words || !smw_bits[0]) {
+    smw_words = (n + 31) / 32 + 8;
+    smw_bits[0] = (unsigned *)realloc(smw_bits[0], smw_words * sizeof(unsigned));
+    smw_bits[1] = (unsigned *)realloc(smw_bits[1], smw_words * sizeof(unsigned));
+  }
+  memset(smw_bits[0], 0, smw_words * sizeof(unsigned));
+  memset(smw_bits[1], 0, smw_words * sizeof(unsigned));
+  for (i = 0, sm = smlist; sm != NULL; sm = sm->next, i++) {
+    unsigned h = smw_h(sm) & (smw_hcap - 1);
+    smw_arr[i] = sm;
+    while (smw_hash[h] >= 0) h = (h + 1) & (smw_hcap - 1);
+    smw_hash[h] = i;
+    if (sm->rndrlist != NULL) smw_bits[SMW_R][i >> 5] |= 1u << (i & 31);
+    if (sm->geom2d != NULL || sm->geom3d != NULL) smw_bits[SMW_D][i >> 5] |= 1u << (i & 31);
+  }
+  smw_n = n;
+  smw_built = smw_ver;
+}
+
+static inline int smw_on(void) {
+  if (smw_mode < 0) smw_mode = getenv("CWOC_SMWALK") ? atoi(getenv("CWOC_SMWALK")) : 1;
+  if (!smw_mode) return 0;
+  if (smw_built != smw_ver) smw_build();
+  return 1;
+}
+
+/* a material got work: add it to set k (a material not in smlist, never
+ * seen, would force a rebuild, which reads every material's state) */
+static void smw_mark(int k, struct nusysmtl_s *sm) {
+  unsigned h;
+  if (!smw_on()) return;
+  for (h = smw_h(sm) & (smw_hcap - 1); smw_hash[h] >= 0; h = (h + 1) & (smw_hcap - 1))
+    if (smw_arr[smw_hash[h]] == sm) {
+      int i = smw_hash[h];
+      smw_bits[k][i >> 5] |= 1u << (i & 31);
+      return;
+    }
+  smw_ver++;
+}
+
+/* walk set k from smw_cur[k] on: the next member, or NULL */
+static struct nusysmtl_s *smw_next(int k) {
+  int i = smw_cur[k];
+  while (i < smw_n) {
+    unsigned w = smw_bits[k][i >> 5] >> (i & 31);
+    if (w) {
+      i += __builtin_ctz(w);
+      smw_cur[k] = i + 1;
+      return smw_arr[i];
+    }
+    i = (i | 31) + 1;
+  }
+  smw_cur[k] = smw_n;
+  return NULL;
+}
+
+static struct nusysmtl_s *smw_first(int k) {
+  smw_cur[k] = 0;
+  return smw_next(k);
+}
+
+/* the member just returned has no work left: out of set k */
+static inline void smw_drop(int k) {
+  int i = smw_cur[k] - 1;
+  smw_bits[k][i >> 5] &= ~(1u << (i & 31));
+}
+
+/* CWOC_SMWALK=2: materials with work (full walk) missing from set k */
+static void smw_verify(int k) {
+  static unsigned calls, missing, members;
+  struct nusysmtl_s *sm;
+  int i;
+  for (i = 0, sm = smlist; sm != NULL; sm = sm->next, i++) {
+    int work = k == SMW_R ? ((sm->mtl).L == '\0' && sm->rndrlist != NULL)
+                          : ((sm->geom3d != NULL && sm->geom3d->geom->vtxcnt != 0) ||
+                             (sm->geom2d != NULL && sm->geom2d->geom->vtxcnt != 0));
+    int in = i < smw_n && smw_arr[i] == sm && (smw_bits[k][i >> 5] >> (i & 31) & 1);
+    if (work && !in) missing++;
+    if (in) members++;
+  }
+  if (++calls % 2000 == 0) {
+    extern void port_log(const char *fmt, ...);
+    port_log("smwalk: %u missing in %u walks (%u materials, %.1f in the sets per walk)", missing, calls, smw_n,
+             members / 2000.0);
+    missing = members = 0;
+  }
+}
+#endif
 s32 otitem_cnt = 0x7E8;
 s32 faceonitem_cnt = 0x200;
 s32 faceonmtl_cnt = 0;
@@ -105,6 +234,9 @@ void NuMtlInit(void) {
     NuMtlClose();
   }
   smlist = NULL;
+#ifdef PORT
+  smw_ver++;
+#endif
   initialised = 1;
   NuMtlCreateDefault();
   return;
@@ -216,6 +348,9 @@ static void NuMtlInsert(struct nusysmtl_s* sm) {
   list = smlist;
 
   sid = (sm->mtl).alpha_sort * 0x10000 + (sm->mtl).tid;
+#ifdef PORT
+  smw_ver++;
+#endif
   sm->next = NULL;
   sm->last = NULL;
 
@@ -241,6 +376,9 @@ static void NuMtlInsert(struct nusysmtl_s* sm) {
 
 //NGC MATCH
 void NuMtlRemove(struct nusysmtl_s *sm) {
+#ifdef PORT
+  smw_ver++;
+#endif
   if (sm->last != NULL) {
     sm->last->next = sm->next;
   }
@@ -321,6 +459,9 @@ void NuMtlAddRndrItem(struct numtl_s *mtl,struct nurndritem_s *item) {
                                     return;
                             }
                               geomitem->hdr.next = sysmtl->rndrlist;
+#ifdef PORT
+                              if (sysmtl->rndrlist == NULL) smw_mark(SMW_R, sysmtl);
+#endif
                               sysmtl->rndrlist = item;
                               return;
                           }
@@ -390,6 +531,9 @@ void NuMtlGet2dBuffer(struct numtl_s *mtl,enum nuprimtype_e pt,struct nugeom_s *
     (sm->geom2d->hdr).flags = 0;
     g = NuGeomCreate();
     sm->geom2d->geom = g;
+#ifdef PORT
+    smw_mark(SMW_D, sm);
+#endif
     NuGeomCreateVB(sm->geom2d->geom,0x400,NUVT_TLTC1,1);
     sm->geom2d->geom->vtxcnt = 0;
   }
@@ -433,6 +577,9 @@ void NuMtlGet3dBuffer(struct numtl_s *mtl,enum nuprimtype_e pt,struct nugeom_s *
     (sm->geom3d->hdr).flags = 0;
     geom = NuGeomCreate();
     sm->geom3d->geom = geom;
+#ifdef PORT
+    smw_mark(SMW_D, sm);
+#endif
     NuGeomCreateVB(sm->geom3d->geom,0xc00,NUVT_TC1,1);
     sm->geom3d->geom->vtxcnt = 0;
   }
@@ -567,7 +714,14 @@ static void NuMtlRender3d(void) {
   port_gx_rec_scope(1);
 #endif
   GS_SetAlphaCompare(7,0);
+#ifdef PORT
+  {
+  const int smw = smw_on();
+  if (smw_mode == 2) smw_verify(SMW_R);
+  for (sm = smw ? smw_first(SMW_R) : smlist; sm != NULL; sm = smw ? smw_next(SMW_R) : sm->next) {
+#else
   for (sm = smlist; sm != NULL; sm = sm->next) {
+#endif
     if (((sm->mtl).L == '\0') && (sm->rndrlist != NULL)) {
       MSUB_B(1, 4);
 #ifdef PORT
@@ -602,7 +756,13 @@ static void NuMtlRender3d(void) {
       }
       sm->rndrlist = NULL;
     }
+#ifdef PORT
+    if (smw && sm->rndrlist == NULL) smw_drop(SMW_R);
+#endif
   }
+#ifdef PORT
+  }
+#endif
   GS_SetAlphaCompare(7,0);
 #ifdef PORT
   port_gx_rec_scope(0);
@@ -619,7 +779,14 @@ static void NuMtlRenderDynamic2d3d(void) {
   GS_SetAlphaCompare(7,0);
   sm = smlist;
   GS_SetZCompare(1,0,GX_LEQUAL);
+#ifdef PORT
+  {
+  const int smw = smw_on();
+  if (smw_mode == 2) smw_verify(SMW_D);
+  for (sm = smw ? smw_first(SMW_D) : smlist; sm != NULL; sm = smw ? smw_next(SMW_D) : sm->next) {
+#else
   for (; sm != NULL; sm = sm->next) {
+#endif
     if ((sm->geom3d != NULL) && (sm->geom3d->geom->vtxcnt != 0)) {
       NuTexSetTexture(0,(sm->mtl).tid);
       NuMtlSetRenderStates(&sm->mtl);
@@ -646,6 +813,9 @@ static void NuMtlRenderDynamic2d3d(void) {
       }
     }
   }
+#ifdef PORT
+  }
+#endif
   return;
 }
 
