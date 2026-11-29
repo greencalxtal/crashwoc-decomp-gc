@@ -4,6 +4,9 @@
 #include <nu3dx/numtl.h>
 #include <nucore/numem.h>
 #include <numath/nu_asm.h>
+#ifdef PORT
+#include <stdlib.h>
+#endif
 
 double sqrt(double x);
 
@@ -49,6 +52,13 @@ static const unsigned long D3DDIRTYFROMTEXTURESTATE[22] = {
 
 static s32 sysinit = 0;
 static struct nugobj_s* sysgobj = NULL;
+#ifdef PORT
+/* PORT: changes to the gobj list or to any geom list (NuAnimUV's cache) */
+static unsigned port_gobj_ver = 1;
+#define PORT_GOBJ_CHANGED() (port_gobj_ver++)
+#else
+#define PORT_GOBJ_CHANGED()
+#endif
 
 //MATCH GCN
 void NuGobjInit(void) {
@@ -56,6 +66,7 @@ void NuGobjInit(void) {
     if ((s32) sysinit != 0) {
         NuGobjClose();
     }
+    PORT_GOBJ_CHANGED();
     sysgobj = NULL;
     sysinit = 1; //sysinit is a bool
     NuLightFog(1.0f, 1.0f, 0, 0, 0);
@@ -68,6 +79,7 @@ void NuGobjClose(void) {
 
     struct nugobj_s* nextobj;
 
+    PORT_GOBJ_CHANGED();
     if ((sysinit != 0) && (sysgobj != NULL))
     {
         do {
@@ -84,6 +96,7 @@ struct nugobj_s* NuGobjCreate(void)
 {
     struct nugobj_s* gobj = (struct nugobj_s*)NuMemAlloc(sizeof(struct nugobj_s)); //0x64;
     memset(gobj, 0, sizeof(struct nugobj_s));
+    PORT_GOBJ_CHANGED();
 
 
     if (sysgobj != NULL) {
@@ -103,6 +116,7 @@ void NuGobjDestroy(struct nugobj_s* obj) {
     struct nugeom_s* next;
     struct nugeom_s* geom;
 
+    PORT_GOBJ_CHANGED();
     next_gobj = obj->next_gobj;
     geom = obj->geom;
     while (geom != NULL) {
@@ -128,6 +142,7 @@ void NuGobjAddGeom(struct nugobj_s* gobj, struct nugeom_s* geom)
     struct nugeom_s* last;
     struct nugeom_s* next;
 
+    PORT_GOBJ_CHANGED();
     last = gobj->geom;
     next = NULL;
     while (last != NULL) {
@@ -348,6 +363,7 @@ struct nugeom_s* NuGeomCreate(void)
 
     geom = (struct nugeom_s*)NuMemAlloc(0x30);
     memset(geom,0, 0x30);
+    PORT_GOBJ_CHANGED();
     return geom;
 }
 
@@ -364,6 +380,7 @@ void NuGeomDestroy(struct nugeom_s *geom) {
     struct nuprim_s* prim;
     struct nuprim_s* next;
 
+  PORT_GOBJ_CHANGED();
   prim = geom->prim;
   NuGeomDestroyVB(geom);
   while (prim != NULL) {
@@ -593,11 +610,59 @@ void NuAnimUV(void)
     {
         if (!Paused && sysinit)
         {
+#ifdef PORT
+            /* PORT: the walk reads every gobj and every geom's material of the
+             * level (~2500 gobjs, cache misses, ~1 ms every other frame) to
+             * find the few with animated UVs. Those geoms are kept in a list,
+             * in walk order, made again whenever a gobj or a geom is created,
+             * destroyed or added; the per-geom work is the original's
+             * (NuMtlUVAnimGeom). CWOC_UVCACHE=0: the walk; =2: the walk too,
+             * logging how often its geoms differ from the list. */
+            static int mode = -1;
+            static unsigned ver;
+            static struct nugeom_s **list;
+            static int n, cap;
+            extern int port_uv_geom_animated(struct nugeom_s *geom);
+            extern void NuMtlUVAnimGeom(struct nugeom_s *geom);
+            struct nugeom_s *geom;
+            int i;
+            if (mode < 0) mode = getenv("CWOC_UVCACHE") ? atoi(getenv("CWOC_UVCACHE")) : 1;
+            if (mode == 0) {
+                for (current = sysgobj; current != NULL; current = current->sysnext)
+                    NuMtlUVAnimation(current);
+                return;
+            }
+            if (ver != port_gobj_ver || mode == 2) {
+                int m = 0, diff = 0;
+                for (current = sysgobj; current != NULL; current = current->sysnext)
+                    for (geom = current->geom; geom != NULL; geom = geom->next)
+                        if (port_uv_geom_animated(geom)) {
+                            if (m == cap) {
+                                cap = cap ? cap * 2 : 256;
+                                list = (struct nugeom_s **)realloc(list, cap * sizeof(*list));
+                            }
+                            if (ver == port_gobj_ver && (m >= n || list[m] != geom)) diff = 1;
+                            list[m++] = geom;
+                        }
+                if (ver == port_gobj_ver && m != n) diff = 1;
+                if (mode == 2) {
+                    static unsigned walks, diffs;
+                    extern void port_log(const char *fmt, ...);
+                    walks++;
+                    diffs += diff;
+                    if (walks % 300 == 0) port_log("uvcache: %u of %u walks differ (%d geoms)", diffs, walks, m);
+                }
+                n = m;
+                ver = port_gobj_ver;
+            }
+            for (i = 0; i < n; i++) NuMtlUVAnimGeom(list[i]);
+#else
             // Animate all gobjs
             for (current = sysgobj; current != NULL; current = current->sysnext)
             {
                 NuMtlUVAnimation(current);
             }
+#endif
         }
     }
     return;

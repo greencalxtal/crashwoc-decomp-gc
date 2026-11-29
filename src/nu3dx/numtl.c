@@ -1063,6 +1063,70 @@ void NuMtlAnimate(float timestep) {
 }
 
 //NGC MATCH
+#ifdef PORT
+/* PORT: one geom of NuMtlUVAnimation, as the original's loop body; NuAnimUV
+ * (nugobj.c) calls it for a cached list of the geoms it can change. */
+int port_uv_geom_animated(struct nugeom_s *geom) {
+    s32 k = *(s32*)&geom->mtl->K;
+    return ((k & 0xf0) == 0x20 || (k & 0xf) == 2) && geom->vtxtype == NUVT_TC1;
+}
+
+void NuMtlUVAnimGeom(struct nugeom_s* geom) {
+    s32 numvts;
+    float du;
+    float dv;
+    struct nuvtx_tc1_s* vt1;
+    s32 i;
+
+    if ((*(s32*)&geom->mtl->K & 0xf0) == 0x20) {
+        du = geom->mtl->du;
+    } else {
+        if ((*(s32*)&geom->mtl->K & 0xf) != 2)
+            return;
+        du = 0.0f;
+    }
+    if ((*(s32*)&geom->mtl->K & 0xf) == 2) {
+        dv = geom->mtl->dv;
+    } else {
+        dv = 0.0f;
+    }
+
+    if ((dv != 0.0f) && (du != 0.0f)) {
+        if (geom->vtxtype == NUVT_TC1) {
+            numvts = geom->vtxcnt;
+            vt1 = (struct nuvtx_tc1_s*)geom->hVB;
+            for (i = 0; i < numvts; i++) {
+                vt1[i].tc[0] = vt1[i].tc[0] + du + du;
+                vt1[i].tc[1] = vt1[i].tc[1] + dv + dv;
+            }
+        }
+    } else if ((dv == 0.0f) && (du != 0.0f)) {
+        if ((geom->vtxtype == NUVT_TC1)) {
+            numvts = geom->vtxcnt;
+            vt1 = (struct nuvtx_tc1_s*)geom->hVB;
+            for (i = 0; i < numvts; i++) {
+                vt1[i].tc[0] = vt1[i].tc[0] + du + du;
+            }
+        }
+    } else if ((dv != 0.0f) && (du == 0.0f)) {
+        if (geom->vtxtype == NUVT_TC1) {
+            numvts = geom->vtxcnt;
+            vt1 = (struct nuvtx_tc1_s*)geom->hVB;
+            for (i = 0; i < numvts; i++) {
+                vt1[i].tc[1] = vt1[i].tc[1] + dv + dv;
+            }
+        }
+    }
+}
+
+void NuMtlUVAnimation(struct nugobj_s* gobj) {
+    struct nugeom_s* geom;
+
+    for (geom = gobj->geom; geom != NULL; geom = geom->next) {
+        NuMtlUVAnimGeom(geom);
+    }
+}
+#else
 void NuMtlUVAnimation(struct nugobj_s* gobj) {
     struct nugeom_s* geom;
     s32 numvts;
@@ -1113,6 +1177,7 @@ void NuMtlUVAnimation(struct nugobj_s* gobj) {
         }
     }
 }
+#endif
 
 //NGC MATCH
 void NuMtlClearOt(void) {
