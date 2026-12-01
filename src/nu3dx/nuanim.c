@@ -809,6 +809,10 @@ f32 NuAnimCurveCalcVal2(struct nuanimcurve_s* animcurve, struct nuanimtime_s* at
 }
 
 //PS2 Version
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void NuAnimCurveSetApplyToJointBasic (struct nuanimcurveset_s *animcurveset, struct nuanimtime_s *atime, struct NUJOINTDATA_s *jointdata, struct nuvec_s *scale,struct nuvec_s *parentscale, struct numtx_s *T, struct NUJOINTANIM_s *offset);
+#define NuAnimCurveSetApplyToJointBasic NuAnimCurveSetApplyToJointBasic__native
+#endif
 void NuAnimCurveSetApplyToJointBasic (struct nuanimcurveset_s *animcurveset, struct nuanimtime_s *atime,
 struct NUJOINTDATA_s *jointdata, struct nuvec_s *scale,struct nuvec_s *parentscale,
 struct numtx_s *T, struct NUJOINTANIM_s *offset)
@@ -933,6 +937,9 @@ struct numtx_s *T, struct NUJOINTANIM_s *offset)
   T->_32 = -T->_32;
   return;
 }
+#ifdef PORT
+#undef NuAnimCurveSetApplyToJointBasic
+#endif
 
 //PS2 99,45% match
 void NuAnimCurveSetApplyToJoint2

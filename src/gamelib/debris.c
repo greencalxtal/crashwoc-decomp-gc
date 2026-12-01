@@ -1122,6 +1122,10 @@ struct debkeydatatype_s ** FindDebrisEffectStack(struct debkeydatatype_s *effect
 }
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void AddDebrisEffectToStack(struct debkeydatatype_s *effect,struct debkeydatatype_s **stack);
+#define AddDebrisEffectToStack AddDebrisEffectToStack__native
+#endif
 void AddDebrisEffectToStack(struct debkeydatatype_s *effect,struct debkeydatatype_s **stack) {
   struct debkeydatatype_s *rdat;
   
@@ -1135,6 +1139,9 @@ void AddDebrisEffectToStack(struct debkeydatatype_s *effect,struct debkeydatatyp
   *stack = effect;
   return;
 }
+#ifdef PORT
+#undef AddDebrisEffectToStack
+#endif
 
 //NGC MATCH
 void RemoveDebrisEffectFromStack(struct debkeydatatype_s *effect,struct debkeydatatype_s **stack) {
@@ -1373,6 +1380,10 @@ void DebrisSetRenderGroup(s32 group) {
 }
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void DebrisDoSounds(struct debkeydatatype_s *debkey,s32 flag);
+#define DebrisDoSounds DebrisDoSounds__native
+#endif
 void DebrisDoSounds(struct debkeydatatype_s *debkey,s32 flag) {
   struct debinftype *dt;
   s32 i;
@@ -1396,8 +1407,15 @@ void DebrisDoSounds(struct debkeydatatype_s *debkey,s32 flag) {
   }
   return;
 }
+#ifdef PORT
+#undef DebrisDoSounds
+#endif
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void DebrisDraw(s32 pause);
+#define DebrisDraw DebrisDraw__native
+#endif
 void DebrisDraw(s32 pause) {
   s32 ff;
   s32 tt;
@@ -1490,6 +1508,9 @@ void DebrisDraw(s32 pause) {
     }
   return;
 }
+#ifdef PORT
+#undef DebrisDraw
+#endif
 
 //NGC MATCH
 s32 LookupDebrisEffect(char *name) {
@@ -1520,6 +1541,10 @@ float CameraEmitterDistance(struct nuvec_s *vec) {
 }
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+s32 DebrisCollisionCheck(struct nuvec_s *centre, float radius);
+#define DebrisCollisionCheck DebrisCollisionCheck__native
+#endif
 s32 DebrisCollisionCheck(struct nuvec_s *centre, float radius) {   
     s32 i;
     s32 j;
@@ -1570,8 +1595,15 @@ s32 DebrisCollisionCheck(struct nuvec_s *centre, float radius) {
     }
     return -1;
 }
+#ifdef PORT
+#undef DebrisCollisionCheck
+#endif
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void Debris(s32 pause);
+#define Debris Debris__native
+#endif
 void Debris(s32 pause) {
     s32 lp;
     s32 i;
@@ -1906,3 +1938,6 @@ void Debris(s32 pause) {
     
     debris_chunk_control_stack_index = debris_chunk_control_stack_index + 1U & 0x1f;
 }
+#ifdef PORT
+#undef Debris
+#endif

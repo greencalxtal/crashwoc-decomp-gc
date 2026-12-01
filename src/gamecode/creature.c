@@ -1376,6 +1376,10 @@ void NewBuzz(struct rumble_s *rumble,s32 frames) {
 }
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void ProcessCreatures(void);
+#define ProcessCreatures ProcessCreatures__native
+#endif
 void ProcessCreatures(void) {
   struct creature_s *c;
   s32 i;
@@ -1473,6 +1477,9 @@ void ProcessCreatures(void) {
   }
   return;
 }
+#ifdef PORT
+#undef ProcessCreatures
+#endif
 
 //NGC MATCH
 void EvalModelAnim(struct CharacterModel *model,struct anim_s *anim,struct numtx_s *m,struct numtx_s *tmtx, float ***dwa, struct numtx_s *mLOCATOR) {
@@ -1533,6 +1540,10 @@ void EvalModelAnim(struct CharacterModel *model,struct anim_s *anim,struct numtx
 
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void StoreLocatorMatrices(struct CharacterModel *model,struct numtx_s *mC,struct numtx_s *tmtx,struct numtx_s *mtx,struct nuvec_s *mom);
+#define StoreLocatorMatrices StoreLocatorMatrices__native
+#endif
 void StoreLocatorMatrices(struct CharacterModel *model,struct numtx_s *mC,struct numtx_s *tmtx,struct numtx_s *mtx,struct nuvec_s *mom) {
   struct nuvec_s oldpos;
   s32 i;
@@ -1556,8 +1567,15 @@ void StoreLocatorMatrices(struct CharacterModel *model,struct numtx_s *mC,struct
   }
   return;
 }
+#ifdef PORT
+#undef StoreLocatorMatrices
+#endif
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+s32 DrawCharacterModel(struct CharacterModel* model,struct anim_s* anim,struct numtx_s* mC,struct numtx_s* mS, s32 render,struct numtx_s* mR,struct numtx_s* loc_mtx,struct nuvec_s* loc_mom,struct obj_s* obj);
+#define DrawCharacterModel DrawCharacterModel__native
+#endif
 s32 DrawCharacterModel(struct CharacterModel* model,struct anim_s* anim,struct numtx_s* mC,struct numtx_s* mS,
     s32 render,struct numtx_s* mR,struct numtx_s* loc_mtx,struct nuvec_s* loc_mom,struct obj_s* obj) {
 
@@ -1705,6 +1723,9 @@ Exit:
     jeep_draw = 0;
     return Drawn;
 }
+#ifdef PORT
+#undef DrawCharacterModel
+#endif
 
 //PS2 MATCH //NGC MATCH
 void UpdateAnimPacket(struct CharacterModel *mod,struct anim_s *anim,float dt,float xz_distance) {

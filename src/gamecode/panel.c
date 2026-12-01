@@ -798,6 +798,10 @@ void DrawTimeTrialTimes(int level, float x, float y, float z) {
 }
 
 //PS2 MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void UpdatePlayerStats(struct creature_s* plr);
+#define UpdatePlayerStats UpdatePlayerStats__native
+#endif
 void UpdatePlayerStats(struct creature_s* plr) {
     CrateCube* crate;
     s32 i;
@@ -871,6 +875,9 @@ void UpdatePlayerStats(struct creature_s* plr) {
     }
     return;
 }
+#ifdef PORT
+#undef UpdatePlayerStats
+#endif
 
 //NGC MATCH
 void UpdatePanelDebris(void) {
