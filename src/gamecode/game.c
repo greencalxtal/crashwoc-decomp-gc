@@ -5213,7 +5213,18 @@ void DefaultGame(void) {
   Game.music_volume = 'F';
   Game.screen_x = '\0';
   Game.screen_y = '\0';
+#ifdef PORT
+  /* the PAL language option (main menu and pause > options), hidden in the
+   * USA DOL (LANGUAGEOPTION 0): its six text tables are all on the disc.
+   * Starts in the console's language (port_os.c); a save keeps its own. */
+  {
+    extern int port_default_language(void);
+    LANGUAGEOPTION = 1;
+    Game.language = (char)port_default_language();
+  }
+#else
   Game.language = '\0';
+#endif
   return;
 }
 
