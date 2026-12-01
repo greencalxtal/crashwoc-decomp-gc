@@ -1644,9 +1644,66 @@ s32 NuHGobjRndrMtx(struct NUHGOBJ_s *hgobj,struct numtx_s *wm,s32 nlayers,short 
 
 
 //PS2 Match
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void NuHGobjEvalAnim(struct NUHGOBJ_s *hgobj,struct nuanimdata_s *animdata,float time,int njanims,struct NUJOINTANIM_s *janim, struct numtx_s *mtx_array);
+#define NuHGobjEvalAnim NuHGobjEvalAnim__native
+#endif
 void NuHGobjEvalAnim(struct NUHGOBJ_s *hgobj,struct nuanimdata_s *animdata,float time,int njanims,struct NUJOINTANIM_s *janim,
                     struct numtx_s *mtx_array)
 {
+#ifdef PORT
+    /* as the original (800B5A04): the joint's animation is found by walking
+     * janim in order; the "own scale" bit is the joint's flags byte; a root
+     * joint has parent_ix -1 and reads VtxBuffer[255] (the low byte); the
+     * scale buffer is the global VtxBuffer. The original also fills a static
+     * janim_array that nothing reads: left out. */
+    extern struct nuvec_s VtxBuffer[256];
+    u8 i;
+    struct numtx_s *parent_T;
+    struct numtx_s *T;
+    struct numtx_s LOCAL_T;
+    struct nuanimtime_s atime;
+    struct nuanimdatachunk_s *chunk;
+    struct NUJOINTANIM_s *offset;
+    struct nuanimcurveset_s *animcurveset;
+    struct NUJOINTDATA_s *jd;
+
+    VtxBuffer[255].z = 1.0f;
+    VtxBuffer[255].x = 1.0f;
+    VtxBuffer[255].y = 1.0f;
+    NuAnimDataCalcTime(animdata, time, &atime);
+    chunk = animdata->chunks[atime.chunk];
+    for (i = 0; i < hgobj->num_joints; i++) {
+        parent_T = &mtx_array[i];
+        if (njanims != 0 && hgobj->joint_ixs[janim->joint_id] == i) {
+            offset = janim;
+            njanims--;
+            janim++;
+        } else {
+            offset = NULL;
+        }
+        animcurveset = chunk->animcurvesets[i];
+        jd = &hgobj->joints[i];
+        if (animcurveset != NULL) {
+            if (((animcurveset->flags & 0x1A) != 0) || ((jd->flags & 8) != 0)) {
+                NuAnimCurveSetApplyToJoint2(animcurveset, &atime, jd, &VtxBuffer[i], &VtxBuffer[(u8)jd->parent_ix],
+                                            &LOCAL_T, offset);
+            } else {
+                NuAnimCurveSetApplyToJointBasic(animcurveset, &atime, jd, &VtxBuffer[i],
+                                                &VtxBuffer[(u8)jd->parent_ix], &LOCAL_T, offset);
+            }
+            T = &LOCAL_T;
+        } else {
+            T = &hgobj->T[i];
+        }
+        if (jd->parent_ix == -1) {
+            *parent_T = *T;
+        } else {
+            NuMtxMul(parent_T, T, &mtx_array[jd->parent_ix]);
+        }
+    }
+#else
+
     u8 i;
     u8 joint_ix;
     struct numtx_s *parent_T;
@@ -1717,7 +1774,11 @@ void NuHGobjEvalAnim(struct NUHGOBJ_s *hgobj,struct nuanimdata_s *animdata,float
         }
     }
     return;
+#endif
 }
+#ifdef PORT
+#undef NuHGobjEvalAnim
+#endif
 
 
 

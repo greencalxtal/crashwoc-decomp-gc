@@ -65,7 +65,14 @@ struct gdeb_s {
 
 struct tersurface_s {
   f32 friction;
+#ifdef PORT
+  /* the original reads flags as the halfword at 6 (crate.c, game_obj.c):
+   * the port's data is converted field by field */
+  s16 gdeb;
+  u16 flags;
+#else
   u32 flags;
+#endif
 };
 
 struct tracklink_s {

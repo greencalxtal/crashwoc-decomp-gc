@@ -139,7 +139,14 @@ struct gdeb_s {
 
 struct tersurface_s {
     f32 friction;
+#ifdef PORT
+    /* the original reads flags as the halfword at 6 (crate.c, game_obj.c):
+     * the port's data is converted field by field */
+    s16 gdeb;
+    u16 flags;
+#else
     u32 flags;
+#endif
 };
 
 struct wscr_s {
@@ -1479,6 +1486,10 @@ void LoadWumpa(void) {
 }
 
 //NGC MATCH
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void DrawWumpa(void);
+#define DrawWumpa DrawWumpa__native
+#endif
 void DrawWumpa(void) {
     struct winfo_s *info;
     struct wumpa_s *wumpa;
@@ -1571,6 +1582,9 @@ void DrawWumpa(void) {
     }
     return;
 }
+#ifdef PORT
+#undef DrawWumpa
+#endif
 
 //NGC MATCH
 void AddScreenWumpa(float x,float y,float z,s32 count) {  

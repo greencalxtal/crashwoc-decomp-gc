@@ -1336,7 +1336,14 @@ Twin:
   return;
 }
 
+#ifdef PORT /* port/recomp.txt "!native": the port runs this C or the translation */
+void UpdateCrates(void);
+#define UpdateCrates UpdateCrates__native
+#endif
 void UpdateCrates(void) {
+#ifdef PORT
+  s32 stacked;
+#endif
   CrateCubeGroup *group;
   CrateCube *crate;
   CrateCube *crate2;
@@ -1553,12 +1560,23 @@ SkipContact:
               }
               goto EndLoop;
             }
+#ifndef PORT
             crate->mom = 0.0f;
             crate->pos.y = crate->shadow;
             goto DoHop;
+#endif
           }
+#ifdef PORT
+          /* as the original (80014260): on the ground whatever the momentum */
+          crate->mom = 0.0f;
+          crate->pos.y = crate->shadow;
+          goto DoHop;
+#endif
         } else {
           crate2 = &Crate[group->iCrate];
+#ifdef PORT
+          stacked = 0;
+#endif
           for(k = 0; k < group->nCrates; k++, crate2++) {
             if ((((crate2 != crate) && (crate2->on != 0)) && (crate2->dx == crate->dx)) && (crate2->dz == crate->dz)) {
               if (crate2->dy < crate->dy) {
@@ -1566,7 +1584,11 @@ SkipContact:
                   crate->pos.y = crate2->pos.y + 0.5f;
                 }
                 if (crate2->pos.y + 0.5f == crate->pos.y) {
+#ifdef PORT
+                  stacked = 1; /* r8 in the original: not the contact PostMotion reads (r30) */
+#else
                   contact = 1;
+#endif
                   break;
                 }
               } else if (type == 0xf) {
@@ -1583,7 +1605,11 @@ SkipContact:
               }
             }
           }
+#ifdef PORT
+          if (stacked != 0) {
+#else
           if (contact != 0) {
+#endif
             if ((type == 0xf) && (GetCrateType(crate2, 0) == 0xd)) {
               crate->mom = METALCRATEBOUNCESPEED;
               NewCrateAnimation(crate2, 0xd, 0x58, 0);
@@ -1631,6 +1657,9 @@ EndLoop:
   }
   return;
 }
+#ifdef PORT
+#undef UpdateCrates
+#endif
 
 //NGC MATCH
 void InitCrateExplosions(void) {
