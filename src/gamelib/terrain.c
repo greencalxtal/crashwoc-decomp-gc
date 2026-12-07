@@ -118,6 +118,22 @@ static void port_swap_terrain(short *ts, s32 fsize) {
 }
 #endif
 
+#ifdef PORT
+/* The original's scan stack grows from TempScanStack up to 0x803F73CC, i.e.
+ * 0x4AC84 bytes (the decomp describes those absolute limits as offsets from
+ * debkeydata). The port's layout does not leave that space after the 8 KB
+ * TempScanStack, so give the scans a dedicated buffer of the same size (a few
+ * hundred KB; the Vita has room). Without it the old bound rejected every
+ * handle-based scan, so nothing found ground and the Atlas ball fell through
+ * the floor (first world's level 3 and boss, and the same levels later). */
+static short port_scan_stack[0x4AC84 / sizeof(short)];
+#define SCAN_STACK port_scan_stack
+#define SCAN_STACK_BYTES ((s32)sizeof(port_scan_stack))
+#else
+#define SCAN_STACK TempScanStack
+#define SCAN_STACK_BYTES ((s32)sizeof(TempScanStack))
+#endif
+
 //NGC MATCH
 s32 ReadTerrain(u8* name2, s32 situ, short** store, TERRSET* Tempterr) {
     OffFileType* sceneptr;
@@ -4539,7 +4555,7 @@ s32 PlatformCrush(void) {
 
 //NGC MATCH
 void NewScanInit(void) {
-  TempStackPtr = TempScanStack;
+  TempStackPtr = SCAN_STACK;
   TerrPlatDis = -1;
 }
 
@@ -4582,12 +4598,25 @@ short* NewScanHandelFull(struct nuvec_s* vpos, struct nuvec_s* vvel, float size,
     scandata = LastWrite = (short*)TempStackPtr;
     HitData = (tertype**)(LastWrite + 2);
     MaxData = (tertype**)(HitData + 0x1fc);
+#ifdef PORT
+    /* The original compares against absolute addresses near the top of its
+     * scratch area. In the port those addresses do not follow the scan stack,
+     * so the test rejected every scan and handle-based terrain queries (the
+     * Atlas ball, jeep wheels, ...) found no ground. Bound our own buffer. */
+    if ((char *)(HitData + 0x1fc) > (char *)SCAN_STACK + SCAN_STACK_BYTES) {
+        return 0;
+    }
+    if ((tertype**)((char *)SCAN_STACK + SCAN_STACK_BYTES) < MaxData) {
+        MaxData = (tertype**)((char *)SCAN_STACK + SCAN_STACK_BYTES);
+    }
+#else
     if (HitData > (tertype**)debkeydata + 0x2d931) {
         return 0;
     }
     if ((tertype**)(debkeydata + 0x2dac0) < MaxData) {
         MaxData = (tertype**)(debkeydata + 0x2dac0);
     }
+#endif
     HitCnt = 0;
     platinrange = 0;
     if (vvel->x > 0.0f) {
@@ -4953,12 +4982,22 @@ short* NewScanHandelSubset(short* handel, struct nuvec_s* vpos, struct nuvec_s* 
     scandata = LastWrite = (short*)TempStackPtr;
     HitData = (tertype**)(LastWrite + 2);
     MaxData = (tertype**)(HitData + 0x1fc);
+#ifdef PORT
+    /* see NewScanHandelFull: bound the port's own scratch buffer */
+    if ((char *)(HitData + 0x1fc) > (char *)SCAN_STACK + SCAN_STACK_BYTES) {
+        return NULL;
+    }
+    if ((tertype**)((char *)SCAN_STACK + SCAN_STACK_BYTES) < MaxData) {
+        MaxData = (tertype**)((char *)SCAN_STACK + SCAN_STACK_BYTES);
+    }
+#else
     if (HitData > (tertype**)debkeydata + 0x2d931) {
         return NULL;
     }
     if ((tertype**)(debkeydata + 0x2dac0) < MaxData) {
         MaxData = (tertype**)(debkeydata + 0x2dac0);
     }
+#endif
     if (vvel->x > 0.0f) {
         minx = vpos->x - 0.02f - size;
         maxx = vpos->x + vvel->x + 0.02f + size;
